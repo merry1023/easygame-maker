@@ -45,6 +45,7 @@ export function references(project: Project): Ref[] {
     add([o.asset, ...Object.values(o.faces ?? {}), ...(o.scripts ?? [])], `退避スペースの${o.name}`);
   }
   for (const f of project.files ?? []) {
+    if (f.lrc) add([f.lrc], `「${f.name}」の歌詞`, { fileId: f.id });
     if (f.kind === "ui") walkAssets(parse(f.code), (id) => void add([id], f.name, { fileId: f.id }));
   }
   return refs;

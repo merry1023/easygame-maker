@@ -32,11 +32,8 @@ export function videoControls(player: HTMLVideoElement, start: () => void) {
 
   player.controls = true;
   player.tabIndex = 0;
-  player.oncontextmenu = (e) => {
-    // 全画面中は自作のメニューを出せないので、標準のメニューにする
-    if (player.ownerDocument.fullscreenElement) return;
-    e.preventDefault();
-    popup.open(e.clientX, e.clientY, [
+  const open = (x: number, y: number) => {
+    popup.open(x, y, [
       [player.paused ? "▶ 再生" : "⏸ 一時停止", toggle],
       ["⏮ 最初から再生 (Home)", restart],
       [`⏪ ${step}秒戻す (←)`, () => move(player.currentTime - step)],
@@ -46,6 +43,18 @@ export function videoControls(player: HTMLVideoElement, start: () => void) {
       [`${player.loop ? "✓ " : ""}ループ再生`, () => (player.loop = !player.loop)],
     ]);
   };
+  player.oncontextmenu = (e) => {
+    // 全画面中は自作のメニューを出せないので、標準のメニューにする
+    if (player.ownerDocument.fullscreenElement) return;
+    e.preventDefault();
+    open(e.clientX, e.clientY);
+  };
+  // 右クリックや長押しが使えない端末向け
+  const more = button("…", () => {
+    const r = more.getBoundingClientRect();
+    open(r.right, r.bottom);
+  }, "video-more");
+  more.ariaLabel = "動画のその他の操作";
   player.onkeydown = (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const action = e.code === "Space" || e.code === "Enter" ? toggle : e.code === "Home" ? restart
@@ -55,5 +64,5 @@ export function videoControls(player: HTMLVideoElement, start: () => void) {
     e.stopPropagation();
     action();
   };
-  return popup;
+  return { popup, more };
 }
