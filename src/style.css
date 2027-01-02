@@ -273,6 +273,7 @@ body.allow-select .editor, body.allow-select .editor * { user-select:text !impor
 .help { display:inline-block; margin-left:4px; opacity:.7; cursor:help; }
 .used-vars { border-bottom:1px solid var(--line); margin-bottom:8px; padding-bottom:8px; } .used-var { display:flex; justify-content:space-between; gap:8px; } .used-var span { overflow-wrap:anywhere; } .used-var small { opacity:.7; text-align:right; }
 .sef { flex:1; min-height:0; display:flex; flex-direction:column; }
+.sef[hidden] { display:none; }
 .sef-list { flex:1; overflow:auto; padding:8px; }
 .sef-block { display:flex; flex-direction:column; gap:6px; max-width:720px; margin:0 auto 8px; padding:8px; border:1px solid var(--line); border-radius:8px; }
 .sef-head { display:flex; gap:4px; align-items:center; }

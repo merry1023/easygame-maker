@@ -527,6 +527,8 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     const texty = n.type === "text" || n.type === "button" || n.type === "input";
     props.replaceChildren(h("h3", {}, NODE_TYPES[n.type]),
       check("ゲームで表示する", !n.off, (v) => set({ off: !v })),
+      ...(n.type === "messagearea" ? [field("シナリオ(.sef)をアタッチ", choice(n.scenario ?? "",
+        [["", "なし"], ...o.files().filter((f) => f.kind === "sef").map((f): [string, string] => [f.id, f.name])], (v) => set({ scenario: v || undefined })))] : []),
       ...(n.type === "messagearea" ? l.nodes.filter((x) => x.parent === n.id).map((x) =>
         check(`${x.name}を表示`, !x.off, (v) => edit(new Map([[x.id, { off: !v }]])))) : []),
       field("名前", textInput(n.name, (v) => commit(() => { const next = v.trim(); if (next && next !== n.name) n.name = uniqueNodeName(next); }))),

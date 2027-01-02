@@ -27,6 +27,7 @@ export interface UiNode {
   text: string; size: number; bold: boolean; align: "left" | "center" | "right";
   asset?: string;
   off?: boolean; // ゲームでは表示しない
+  scenario?: string; // メッセージエリアにアタッチした.sefのファイルID
   role?: "frame" | "name" | "portrait" | "body"; // メッセージエリア内の役割
   placeholder: string; multiline: boolean; maxLength: number; // 入力欄(maxLength 0は無制限)
   variable: string; value: number; max: number;

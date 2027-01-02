@@ -549,7 +549,7 @@ export function createEditor(project: Project) {
     const info: Record<string, AudioInfo> = {};
     const lod = { settings: lodSettings(project.lod), models: {} as Record<string, MeshLod[]> };
     // スクリプトがあれば、どの音・画像・動画も使えるように入れておく
-    const scripted = !!(project.globalScripts?.length || project.levels.some((l) => l.scripts?.length) || everything().some((o) => o.scripts?.length));
+    const scripted = !!(project.globalScripts?.length || project.levels.some((l) => l.scripts?.length) || everything().some((o) => o.scripts?.length) || files.some((f) => f.kind === "ui" && f.code?.includes('"scenario":')));
     // UIが使う画像は、スクリプトがなくても入れる
     const uiCode = files.filter((f) => f.kind === "ui").map((f) => f.code ?? "").join("");
     try {

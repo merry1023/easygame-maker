@@ -152,6 +152,7 @@ async function run(data: GameData) {
   const instancing = createInstancingControl(instancingSettings(data.instancing));
   const quality = createQualityControl(qualitySettings(data.quality));
   const api = createGameApi(data.files, data.audioInfo, () => [...byId.values()], sounds);
+  const started = new Set<string>(); // 再生を始めたメッセージエリア
   const ui = createGameUi({ files: data.files, screen: data.screen, attached: [...(data.globalUi ?? []), ...data.ui] }, vars,
     {
       restart: () => send("restart"), error: (text) => send("error", text), key: (code, down) => input.virtual(code, down),
@@ -502,6 +503,7 @@ async function run(data: GameData) {
   const changeLevel = (level: (typeof levels)[number]) => {
     generation++;
     game.scenario.stop();
+    started.clear();
     levelId = level.id;
     game.local = initialValues(level.variables);
     [...sources.keys()].forEach((mesh) => destroy(mesh));
@@ -608,6 +610,14 @@ async function run(data: GameData) {
       const level = next;
       next = undefined;
       changeLevel(level);
+    }
+    // メッセージエリアにアタッチしたシナリオは、そのUIが表示されたら再生する
+    const areas = ui.shownAreas();
+    for (const key of started) if (!areas.some((a) => a.area === key)) started.delete(key);
+    const waitingArea = areas.find((a) => !started.has(a.area));
+    if (waitingArea) {
+      areas.forEach((x) => started.add(x.area)); // 同時に再生できるのは1つ
+      game.scenario.playIn(waitingArea.sef, waitingArea.area).catch((e: unknown) => send("error", `シナリオ: ${e}`));
     }
     const fresh = born;
     born = [];

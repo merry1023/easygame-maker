@@ -18,13 +18,15 @@ export function createScenarioPlayer(files: File[], screen: Size, attached: stri
   addEventListener("pointerdown", (e) => { if (e.button === 0) advance?.(); });
 
   /** UIファイルにあるメッセージエリア(アタッチ中のUIを優先) */
+  let preferred: string | undefined, playing: string | undefined; // 使うメッセージエリアと、再生中のファイル
   const findArea = () => {
     const uis = files.filter((f) => f.kind === "ui").sort((a, b) => Number(attached.includes(b.id)) - Number(attached.includes(a.id)));
     for (const f of uis) {
       try {
         for (const layer of parseUi(f.code).layers) {
           const nodes = playable(layer.nodes);
-          const area = nodes.find((n) => n.type === "messagearea");
+          const areas = nodes.filter((n) => n.type === "messagearea");
+          const area = areas.find((n) => n.id === preferred) ?? areas.find((n) => n.scenario === playing) ?? (preferred ? undefined : areas[0]);
           if (area) return { layer, area, nodes };
         }
       } catch { /* 壊れたUIは使わない */ }
@@ -81,14 +83,21 @@ export function createScenarioPlayer(files: File[], screen: Size, attached: stri
   };
 
   return {
+    /** アタッチ先のメッセージエリアで再生する */
+    playIn(sef: string, area: string) {
+      const file = files.find((f) => f.id === sef && f.kind === "sef");
+      return file ? this.play(file.name, area) : Promise.resolve(false);
+    },
     stop() { run++; clear(); },
     /** 最後まで進むとtrue。止めた場合や別のシナリオを始めた場合はfalse */
-    async play(name: unknown) {
+    async play(name: unknown, area?: string) {
       const file = files.find((f) => f.kind === "sef" && (f.name === String(name) || f.name === `${name}.sef`));
       if (!file) throw new Error(`シナリオ「${name}」がありません`);
       const { format, blocks } = parseScenario(file.code);
       const mine = ++run;
       clear();
+      preferred = area;
+      playing = file.id;
       const indexOf = (id: string | undefined, next: number) => { const i = blocks.findIndex((x) => x.id === id); return i < 0 ? next : i; };
       for (let i = 0; i < blocks.length;) {
         const b = blocks[i];

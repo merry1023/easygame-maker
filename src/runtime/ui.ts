@@ -191,10 +191,14 @@ export function createGameUi(data: { files: ProjectFile[]; screen: Size; attache
       if (n.variable) vars[n.variable] = n.value;
     }
   };
+  const areas: { ui: string; area: string; sef: string }[] = []; // シナリオをアタッチしたメッセージエリア
   const docs: Screen[] = data.files.filter((f) => f.kind === "ui").flatMap((f) => {
     try {
       const doc = parseUi(f.code);
-      for (const l of doc.layers) l.nodes = playable(l.nodes, true);
+      for (const l of doc.layers) {
+        for (const n of playable(l.nodes)) if (n.type === "messagearea" && n.scenario && !l.hidden) areas.push({ ui: f.id, area: n.id, sef: n.scenario });
+        l.nodes = playable(l.nodes, true);
+      }
       return [{ id: f.id, name: uiName(f), doc, hidden: new Set(doc.layers.filter((l) => l.hidden).map((l) => l.id)) }];
     } catch (e) {
       actions.error(`${f.name}: ${e}`);
@@ -401,6 +405,8 @@ export function createGameUi(data: { files: ProjectFile[]; screen: Size; attache
 
   return {
     api,
+    /** 表示中のUIにある、シナリオ付きのメッセージエリア */
+    shownAreas: () => areas.filter((a) => shown.has(a.ui)),
     /** レベルを切り替えたときに、表示するUIを入れ替える */
     setLevel(attached: string[]) {
       for (const map of [clicks, inputs]) for (const [id, list] of map) map.set(id, list.filter((x) => !x.local));
