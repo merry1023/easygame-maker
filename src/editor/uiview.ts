@@ -397,6 +397,15 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     ]);
   };
 
+  const offAdd = listenAll("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (e.code !== "KeyA" || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !element.offsetParent) return;
+    if (t.matches("input, textarea, select") || t.closest(".content, .injectionDiv") || t.ownerDocument.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const over = mouse.x > 0 && mouse.y > 0 && mouse.x < r.width && mouse.y < r.height;
+    openParts(r.left + (over ? mouse.x : r.width / 2), r.top + (over ? mouse.y : r.height / 2), over ? { ...mouse } : undefined);
+  });
   const off = listenAll("keydown", (e) => {
     const t = e.target as HTMLElement;
     if (element.hidden || e.view !== element.ownerDocument.defaultView && !list.contains(t) && !props.contains(t)) return;
@@ -612,6 +621,6 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     focus: () => stage.focus(),
     show: () => render(),
     hide: () => finish(false),
-    destroy() { off(); popup.dispose(); partMenu.dispose(); observer.disconnect(); element.remove(); },
+    destroy() { off(); offAdd(); popup.dispose(); partMenu.dispose(); observer.disconnect(); element.remove(); },
   };
 }

@@ -37,6 +37,7 @@ export interface Project {
   memo?: string; // 制作メモ(ゲームには表示しない)
   physics?: Engine; // 省略時は使わない(以前のプロジェクト)
   palette?: string[]; // 登録した色
+  commands?: string[]; // 登録した指令の名前
   stash?: SceneObject[]; // 一時退避スペース(ゲームには出さない)
 }
 

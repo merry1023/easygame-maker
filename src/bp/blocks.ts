@@ -234,6 +234,9 @@ const label = (name: string) => ({ type: "field_label_serializable", name, text:
 
 Blockly.common.defineBlocksWithJsonArray([
   { type: "egm_wait", tooltip: SYNC_HINTS.wait, message0: "%1 秒待つ", args0: [value("SEC", "Number")], colour: 120, ...statement },
+  { type: "egm_command_start", message0: "指令 %1 が下ったら開始", args0: [{ type: "field_input", name: "NAME", text: "指令1" }], message1: "%1", args1: [{ type: "input_statement", name: "DO" }], colour: 20 },
+  { type: "egm_command_send", message0: "指令 %1 を %2 に送る", args0: [value("NAME", "String"), { type: "input_value", name: "TARGET" }], colour: 20, ...statement, inputsInline: true },
+  { type: "egm_command_all", message0: "全員", output: null, colour: 20 },
   { type: "egm_wait_until", message0: "%1 になるまで待つ", args0: [value("COND", "Boolean")], colour: 120, ...statement },
   { type: "egm_wait_while", message0: "%1 の間は待つ", args0: [value("COND", "Boolean")], colour: 120, ...statement },
   { type: "egm_timer", message0: "タイマー %1 を %2", args0: [value("NAME", "String"), dropdown("DO", [["開始", "start"], ["停止", "stop"], ["再開", "resume"], ["リセット", "reset"]])], colour: 120, ...statement, inputsInline: true },
@@ -266,6 +269,12 @@ const condition = (b: Blockly.Block) => {
 };
 gen.forBlock["egm_wait_until"] = (b) => `await game.waitUntil(${condition(b)});\nloops = 0;\n`;
 gen.forBlock["egm_wait_while"] = (b) => `await game.waitWhile(${condition(b)});\nloops = 0;\n`;
+gen.forBlock["egm_command_send"] = (b) => {
+  const target = arg(b, "TARGET", "null");
+  return `game.command.send(${name(b)}${target === "null" ? "" : `, ${target}`});\n`;
+};
+gen.forBlock["egm_command_all"] = () => ["null", Order.ATOMIC];
+gen.forBlock["egm_command_start"] = () => "";
 gen.forBlock["egm_timer"] = (b) => `game.timer.${b.getFieldValue("DO")}(${name(b)});\n`;
 gen.forBlock["egm_timer_time"] = (b) => [`game.timer.time(${name(b)})`, Order.FUNCTION_CALL];
 const later = (b: Blockly.Block) => `async () => {\n  loops = 0;\n${gen.statementToCode(b, "DO")}}`;

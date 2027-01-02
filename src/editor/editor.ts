@@ -1,3 +1,4 @@
+import { commandUses } from "../core/commands";
 import { byGenre, createItemMenu } from "./addgenres";
 import type { ScenarioView } from "./scenarioview";
 import { createScenarioWorkspace } from "./scenarioworkspace";
@@ -473,7 +474,9 @@ export function createEditor(project: Project) {
     items.push(["複製", duplicate], ["削除", remove]);
     popup.open(x, y, items);
   };
+  const pointer = { x: 0, y: 0 };
   const context = (id: string | undefined, x: number, y: number) => {
+    if (!id && !viewport.editing) return objectMenuAdd.open(x, y);
     if (id && !selected.includes(id)) select(withGroup([id]));
     objectMenu(x, y);
   };
@@ -675,6 +678,17 @@ export function createEditor(project: Project) {
     report: (message) => void report(message),
     rename: (scope, from, to) => renameVariable(scope === "globals" ? "vars" : "local", from, to),
     file: () => files.find((f) => f.id === current),
+    commands: {
+      registered: () => project.commands ?? [],
+      set: (names) => { project.commands = names; save(); },
+      uses: () => commandUses(files),
+      go: (use) => {
+        const f = files.find((x) => x.id === use.file);
+        if (!f) return;
+        openFile(f);
+        open.get(f.id)?.reveal?.({ line: use.line, block: use.block });
+      },
+    },
     async edit(change) {
       const f = files.find((x) => x.id === current);
       if (!f) return;
@@ -948,6 +962,7 @@ export function createEditor(project: Project) {
   // タブ: シーンと開いているファイル(コード・素材)
   const tabs = h("div", { className: "tabs" });
   const scenePane = h("div", { className: "pane" }, viewport.element);
+  viewport.element.addEventListener("pointermove", (e) => { pointer.x = e.clientX; pointer.y = e.clientY; });
   const codePane = h("div", { className: "pane", hidden: true });
   const main = h("section");
   let workspace: ReturnType<typeof createScenarioWorkspace> | undefined;
@@ -1035,6 +1050,7 @@ export function createEditor(project: Project) {
         media: files.filter((x) => mediaType(x) === "image" || mediaType(x) === "video").map((x) => x.name),
         objects: [...new Set(objects.map((x) => x.name))],
         levels: project.levels.map((x) => x.name),
+        commands: [...new Set([...(project.commands ?? []), ...commandUses(files).map((u) => u.name)])],
       }), () => files);
       if (wanted) inner.reveal?.(wanted);
     }).catch(() => element.replaceChildren(h("p", { className: "note" }, "読み込めませんでした。ページを再読み込みしてください。")));
@@ -1168,6 +1184,14 @@ export function createEditor(project: Project) {
   listenAll("keydown", (e) => {
     const t = e.target as HTMLElement;
     const action = shortcutOf(e);
+    // Shift+A: 3Dビューで追加メニュー(カメラ移動中は左移動のまま)
+    if (e.code === "KeyA" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !current && !viewport.editing && !viewport.element.classList.contains("active")
+      && !t.matches("input, textarea, select") && !t.closest(".cm-editor, .injectionDiv, .content") && !t.ownerDocument.querySelector("dialog[open]")) {
+      e.preventDefault();
+      const r = viewport.element.getBoundingClientRect();
+      objectMenuAdd.open(pointer.x || r.left + r.width / 2, pointer.y || r.top + r.height / 2);
+      return;
+    }
     if (t.closest(".cm-editor") || t.ownerDocument.querySelector("dialog[open]")) return;
     // 文字の入力中は、入力欄の元に戻すに任せる(チェックボックスや選択欄では全体を戻す)
     if (t.matches("textarea, input:not([type=checkbox], [type=radio], [type=color], [type=range])")) return;

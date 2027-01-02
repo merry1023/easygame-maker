@@ -1,4 +1,5 @@
 // オブジェクト一覧の下の管理ウィンドウ(変数・レベル)
+import type { CommandUse } from "../core/commands";
 import { convert, VARIABLE_TYPES, type Variable, type VariableType } from "../core/variables";
 import { button, confirmDialog, h } from "./dom";
 import { addBpVariable, addJsVariable, bpValue, isIdentifier, jsLiteral, renameBpVariable, renameJsVariable, scriptVariables, setBpValue, setJsValue, type Scope } from "./scriptvars";
@@ -13,6 +14,12 @@ interface Options {
   file(): { name: string; kind: string; code?: string } | undefined;
   /** 開いているファイルの中身を書き換える */
   edit(change: (code: string) => string): Promise<void>;
+  commands: {
+    registered(): string[];
+    set(names: string[]): void;
+    uses(): CommandUse[];
+    go(use: CommandUse): void;
+  };
 }
 
 export function createManager(o: Options, levelPane: HTMLElement) {
@@ -139,13 +146,43 @@ export function createManager(o: Options, levelPane: HTMLElement) {
   };
   const variablePane = h("div", {}, used, scopes, button("変数を追加", add), rows, h("p", { className: "note" }, "名前を変えると、スクリプトとUI内の名前も書き換わります。"));
 
-  const pages: [string, HTMLElement][] = [["変数", variablePane], ["レベル", levelPane]];
+  // 指令タブ
+  const commandList = h("div");
+  const commandName = h("input", { ariaLabel: "新しい指令の名前", placeholder: "指令の名前", maxLength: 40 });
+  const addCommand = () => {
+    const name = commandName.value.trim();
+    if (!name) return;
+    if (!o.commands.registered().includes(name)) o.commands.set([...o.commands.registered(), name]);
+    commandName.value = "";
+    renderCommands();
+  };
+  commandName.onkeydown = (e) => { if (e.key === "Enter") addCommand(); };
+  const renderCommands = () => {
+    const uses = o.commands.uses(), registered = o.commands.registered();
+    const names = [...new Set([...registered, ...uses.map((u) => u.name)])];
+    commandList.replaceChildren(...(names.length ? names.map((name) => {
+      const mine = uses.filter((u) => u.name === name);
+      const known = registered.includes(name);
+      const action = known
+        ? button("削除", async () => {
+          if (mine.length && !(await confirmDialog(`指令「${name}」を一覧から削除しても大丈夫か。`, h("p", {}, "スクリプト内の記述は残ります。")))) return;
+          o.commands.set(registered.filter((x) => x !== name));
+          renderCommands();
+        }, "danger")
+        : button("追加", () => { o.commands.set([...registered, name]); renderCommands(); });
+      return h("div", { className: "command" }, h("div", { className: "used-var" }, h("strong", {}, name), action),
+        ...(mine.length ? mine.map((u) => button(`${u.kind === "send" ? "送信" : "受信"}: ${u.fileName}${u.line ? ` ${u.line}行目` : ""}`, () => o.commands.go(u), "command-use"))
+          : [h("small", {}, "まだ使われていません")]));
+    }) : [h("p", { className: "note" }, "指令はありません。")]));
+  };
+  const commandPane = h("div", {}, h("div", { className: "row" }, commandName, button("指令を追加", addCommand)), commandList);
+  const pages: [string, HTMLElement][] = [["変数", variablePane], ["レベル", levelPane], ["指令", commandPane]];
   const tabs = h("div", { className: "tabs" });
   const open = (page: HTMLElement) => pages.forEach(([, p], i) => {
     p.hidden = p !== page;
     tabs.children[i].classList.toggle("primary", p === page);
   });
-  tabs.append(...pages.map(([label, page]) => button(label, () => open(page))));
+  tabs.append(...pages.map(([label, page]) => button(label, () => { renderCommands(); open(page); })));
   open(variablePane);
-  return { element: h("div", { className: "manager" }, tabs, ...pages.map(([, p]) => p)), render, renderFile };
+  return { element: h("div", { className: "manager" }, tabs, ...pages.map(([, p]) => p)), render, renderFile: () => { renderFile(); renderCommands(); } };
 }

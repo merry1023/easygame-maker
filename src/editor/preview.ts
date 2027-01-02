@@ -260,12 +260,28 @@ function audioView(file: ProjectFile) {
   const amount = () => Math.abs(step.valueAsNumber) || 10;
   const jump = () => { if (Number.isFinite(position.valueAsNumber)) move(position.valueAsNumber); };
   position.onkeydown = (e) => { if (e.key === "Enter") jump(); };
+  // プレビューの音量(次に開いたときも同じ)
+  const volume = h("input", { type: "range", min: "0", max: "100", step: "1", ariaLabel: "音量" });
+  const percent = h("span");
+  const setVolume = (value: number) => {
+    player.volume = value / 100;
+    volume.value = String(value);
+    percent.textContent = `${value}%`;
+  };
+  let saved = 100;
+  try { saved = Number(localStorage.getItem("egm-preview-volume") ?? 100); } catch { /* 保存できない環境 */ }
+  setVolume(Number.isFinite(saved) ? Math.max(0, Math.min(100, saved)) : 100);
+  volume.oninput = () => {
+    setVolume(volume.valueAsNumber);
+    try { localStorage.setItem("egm-preview-volume", volume.value); } catch { /* 今だけ有効 */ }
+  };
   const details = h("div", { className: "details" });
   const layout = h("div", { className: "audio-layout" }, h("div", { className: "player" },
     h("p", {}, `🎵 ${file.name}`), player,
     h("div", { className: "seek" }, seek, time, h("span", { className: "jump" }, position, "秒の位置へ", button("移動", jump))),
     h("div", { className: "row controls" }, toggle, restart, button("⏪ 戻す", () => move(player.currentTime - amount())), step, "秒",
-      button("進める ⏩", () => move(player.currentTime + amount()))), info, details));
+      button("進める ⏩", () => move(player.currentTime + amount()))),
+    h("div", { className: "row" }, "🔊 音量", volume, percent), info, details));
   const element = h("div", { className: "preview" }, layout);
   let lyrics: ReturnType<typeof createLyricsPanel> | undefined;
 
