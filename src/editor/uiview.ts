@@ -2,7 +2,7 @@
 import { byGenre, createItemMenu } from "./addgenres";
 import { timeFx } from "./timefx";
 import { mediaType, type ProjectFile } from "../core/files";
-import { ACTIONS, centerOf, containerOf, cornersOf, descendants, newLayer, newNode, NODE_TYPES, parseUi, raise, STICK_MODES, TOUCH_KEYS, uiName, VALUE_TYPES,
+import { messageArea, ACTIONS, centerOf, containerOf, cornersOf, descendants, newLayer, newNode, NODE_TYPES, parseUi, raise, STICK_MODES, TOUCH_KEYS, uiName, VALUE_TYPES,
   type Layer, type NodeType, type Size, type UiDoc, type UiNode } from "../core/ui";
 import { renderLayer } from "../runtime/ui";
 import { button, createPopup, dialog, h } from "./dom";
@@ -280,6 +280,8 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     return name;
   };
   /** atを指定すると、そのステージ座標に置く。指定がなければ、同じ位置にあるものから少しずらす */
+  /** メッセージエリアは、付属の部品もまとめて追加する */
+  const created = (type: NodeType, label: string) => (type === "messagearea" ? messageArea() : [newNode(type, label)]);
   const insert = (sources: UiNode[], at?: Point) => {
     if (!sources.length) return;
     const ids = new Map(sources.map((n) => [n.id, crypto.randomUUID()]));
@@ -524,6 +526,9 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     const id = h("input", { value: n.id, readOnly: true, onclick: (e: Event) => (e.target as HTMLInputElement).select() });
     const texty = n.type === "text" || n.type === "button" || n.type === "input";
     props.replaceChildren(h("h3", {}, NODE_TYPES[n.type]),
+      check("ゲームで表示する", !n.off, (v) => set({ off: !v })),
+      ...(n.type === "messagearea" ? l.nodes.filter((x) => x.parent === n.id).map((x) =>
+        check(`${x.name}を表示`, !x.off, (v) => edit(new Map([[x.id, { off: !v }]])))) : []),
       field("名前", textInput(n.name, (v) => commit(() => { const next = v.trim(); if (next && next !== n.name) n.name = uniqueNodeName(next); }))),
       field("ID", id),
       field("親(入れ子)", choice(n.parent ?? "", [["", "なし(画面)"], ...l.nodes.filter((x) => !inside.has(x.id)).map((x): [string, string] => [x.id, x.name])], (parent) => {
@@ -587,12 +592,12 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     status();
   }
   const partMenu = createItemMenu("部品", () => byGenre([
-    ["表示", ["text", "image", "message", "panel", "time"]],
+    ["表示", ["text", "image", "message", "messagearea", "panel", "time"]],
     ["操作", ["button", "input", "check", "toggle", "slider", "stepper", "select", "radio", "color", "stars"]],
     ["ゲージ", ["gauge", "ring"]], ["図形", ["rect", "circle", "triangle", "star", "line"]],
     ["タッチ操作", ["keybutton", "stick"]], ["設定", ["volume", "lod", "instancing", "quality"]],
   ], Object.entries(NODE_TYPES).map(([key, label]) => ({
-    key, label, run: () => { insert([newNode(key as NodeType, label)], addAt); stage.focus(); },
+    key, label, run: () => { insert(created(key as NodeType, label), addAt); stage.focus(); },
   }))));
   let addAt: Point | undefined;
   const openParts = (x: number, y: number, at?: Point) => { addAt = at; partMenu.open(x, y); };

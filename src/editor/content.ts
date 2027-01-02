@@ -21,7 +21,7 @@ export const FILE_DRAG = "application/x-egm-file";
 const MAX_IMPORT = 50 * 1024 * 1024;
 const ICONS = { image: "🖼️", audio: "🎵", video: "🎬", model: "🧊", text: "📄" };
 const icon = (f: ProjectFile) => {
-  if (f.kind !== "asset") return f.kind === "folder" ? "📁" : f.kind === "bp" ? "🧩" : f.kind === "struct" ? "🧱" : f.kind === "ui" ? "🪟" : f.kind === "sef" ? "🎬" : "📜";
+  if (f.kind !== "asset") return f.kind === "folder" ? "📁" : f.kind === "bp" ? "🧩" : f.kind === "struct" ? "🧱" : f.kind === "ui" ? "🪟" : f.kind === "sef" ? "📖" : "📜";
   const media = mediaType(f);
   return media ? ICONS[media] : "📄";
 };

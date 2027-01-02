@@ -397,7 +397,7 @@ async function run(data: GameData) {
     rickroll: (url: unknown = RICKROLL_URL) => send("rickroll", String(url)),
     trial: () => send("trial"),
     abeHiroshi: () => send("abe"),
-    scenario: createScenarioPlayer(data.files, (): any => game),
+    scenario: createScenarioPlayer(data.files, data.screen, [...(data.globalUi ?? []), ...data.ui], vars, (): any => game),
     /** テンプレートの出来事と設定: on・get・set・open・close・damage */
     get template() { return templates.api; },
     /** 名前ごとのカウンター。レベルを移動しても残る */

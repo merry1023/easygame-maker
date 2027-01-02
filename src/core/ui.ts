@@ -5,6 +5,7 @@ export const NODE_TYPES = {
   text: "文字", image: "画像", button: "ボタン", input: "入力欄", message: "メッセージ欄", panel: "ウィンドウ",
   check: "チェックボックス", toggle: "スイッチ", slider: "スライダー", stepper: "数の増減", select: "プルダウン", radio: "ラジオボタン", color: "色選び", stars: "星の評価",
   gauge: "ゲージ", ring: "円ゲージ", time: "時間表示",
+  messagearea: "メッセージエリア",
   rect: "正方形", circle: "円", triangle: "三角形", star: "星", line: "線",
   keybutton: "タッチボタン", stick: "タッチスティック", volume: "音量設定", lod: "LOD設定", instancing: "まとめ描き設定", quality: "画質設定",
 } as const;
@@ -25,6 +26,8 @@ export interface UiNode {
   fill: string; color: string; stroke: string; strokeWidth: number; radius: number; opacity: number;
   text: string; size: number; bold: boolean; align: "left" | "center" | "right";
   asset?: string;
+  off?: boolean; // ゲームでは表示しない
+  role?: "frame" | "name" | "portrait" | "body"; // メッセージエリア内の役割
   placeholder: string; multiline: boolean; maxLength: number; // 入力欄(maxLength 0は無制限)
   variable: string; value: number; max: number;
   min: number; step: number; // スライダーと数の増減
@@ -66,6 +69,7 @@ const DEFAULTS: Partial<Record<NodeType, Partial<UiNode>>> = {
   circle: { w: 200, h: 200, fill: "#1e293b" },
   input: { w: 320, h: 56, fill: "#ffffff", color: "#111827", stroke: "#2563eb", strokeWidth: 2, radius: 8, bold: false, align: "left", placeholder: "文字を入力" },
   message: { w: 900, h: 200, fill: "#1e293b", radius: 12, text: "ここにメッセージが表示されます。", bold: false, value: 30, stroke: "#ffffff", strokeWidth: 2 },
+  messagearea: { w: 1100, h: 260 },
   panel: { w: 500, h: 360, fill: "#1e293b", radius: 12, text: "ウィンドウ" },
   check: { w: 320, h: 48, fill: "#2563eb", text: "チェックボックス", value: 0 },
   toggle: { w: 320, h: 56, fill: "#22c55e", text: "スイッチ", value: 0 },
@@ -151,4 +155,27 @@ export function descendants(layer: Layer, ids: Set<string>) {
     for (const n of layer.nodes) if (n.parent && ids.has(n.parent)) ids.add(n.id);
   }
   return ids;
+}
+
+/** 非表示の部品と、その中の部品を除く。skipAreaならメッセージエリア(シナリオが表示する)も除く */
+export function playable(nodes: UiNode[], skipArea = false) {
+  const gone = new Set(nodes.filter((n) => n.off || (skipArea && n.type === "messagearea")).map((n) => n.id));
+  for (let size = -1; size !== gone.size; ) {
+    size = gone.size;
+    for (const n of nodes) if (n.parent && gone.has(n.parent)) gone.add(n.id);
+  }
+  return nodes.filter((n) => !gone.has(n.id));
+}
+
+/** メッセージエリアと、付属の部品をまとめて作る */
+export function messageArea(): UiNode[] {
+  const area = { ...newNode("messagearea", "メッセージエリア"), ay: 1, y: -160 };
+  const part = (type: NodeType, name: string, role: UiNode["role"], more: Partial<UiNode>): UiNode =>
+    ({ ...newNode(type, name), parent: area.id, role, ...more });
+  return [area,
+    part("rect", "セリフエリア画像", "frame", { w: 1100, h: 200, y: 30, fill: "#000000", opacity: 0.8, radius: 14, stroke: "#ffffff", strokeWidth: 2 }),
+    part("image", "キャラクター画像", "portrait", { ax: 0, x: 120, y: -200, w: 220, h: 320 }),
+    part("text", "キャラクター名", "name", { ax: 0, x: 180, y: -48, w: 300, h: 44, size: 28, text: "名前", align: "left" }),
+    part("text", "セリフ本文", "body", { y: 50, w: 1040, h: 140, size: 30, bold: false, text: "セリフ本文", align: "left" }),
+  ];
 }
