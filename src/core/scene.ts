@@ -60,6 +60,7 @@ export interface SceneObject {
   locked?: boolean; // クラフトワーク(固定)
   memo?: string; // 制作メモ(ゲームには表示しない)
   camera?: CameraData;
+  objroid?: { template: string; kind: import("./objroid").ObjroidKind; no: number }; // 人造物体から置いたもの
   physics?: import("./physics").PhysicsData;
   text?: TextData;
   data?: Record<string, KindValue>; // 増やした種類の設定

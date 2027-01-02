@@ -322,3 +322,4 @@ body.allow-select .editor, body.allow-select .editor * { user-select:text !impor
   .lyrics-panel, .lyrics-panel.shut { flex:none; width:auto; height:320px; border-left:0; border-top:1px solid var(--line); }
   .lyrics-panel.shut { height:auto; }
 }
+.engine-notes { margin:0; padding-left:18px; font-size:12px; max-width:420px; }

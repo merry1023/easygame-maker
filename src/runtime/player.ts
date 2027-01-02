@@ -22,10 +22,12 @@ import { createTemplates } from "./templates";
 
 import { createGameUi } from "./ui";
 import { createPhysics } from "./physics";
+import { instantiate, nextObjroidNo, type Objroid } from "../core/objroid";
 import type { Engine } from "../core/physics";
 import type { Backend } from "../physics/types";
 
 export interface GameData {
+  objroids?: Objroid[];
   physics?: Engine;
   objects: SceneObject[];
   files: ProjectFile[];
@@ -95,7 +97,7 @@ addEventListener("message", (e) => {
 
 async function run(data: GameData) {
   const counters = new Map<string, number>();
-  await loadFonts(JSON.stringify([data.objects, data.levels, data.files.map((f) => f.code)])); // 文字を描く前にそろえる
+  await loadFonts(JSON.stringify([data.objects, data.levels, data.objroids, data.files.map((f) => f.code)])); // 文字を描く前にそろえる
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   document.body.append(renderer.domElement);
   const scene = new THREE.Scene();
@@ -255,6 +257,7 @@ async function run(data: GameData) {
     if (active === o) active = data.objects.filter((x) => x.camera).sort((a, b) => a.camera!.no - b.camera!.no)[0];
     if (o.type === "sound") sounds.sync(data.objects, data.files);
   };
+  const spawned = new Map<string, number>(); // レベルと分類ごとの、最後に使った号
   let elapsed = 0;
   const levels = structuredClone(data.levels ?? []); // 読み込み直せるように、最初の状態を残す
   let levelId = data.levelId;
@@ -364,6 +367,29 @@ async function run(data: GameData) {
       const copy = clone(obj, obj.parent ?? scene);
       sounds.sync(data.objects, data.files);
       return copy;
+    },
+    /** 人造物体を生成し、rootを返す。付いているスクリプトは次のフレームから動く */
+    spawn(name: string, x = 0, y = 0, z = 0) {
+      const template = data.objroids?.find((t) => t.name === String(name));
+      if (!template) throw new Error(`人造物体「${name}」はありません`);
+      // 消した番号は使い回さない
+      const key = `${levelId} ${template.kind}`;
+      const no = Math.max(nextObjroidNo(data.objects, template.kind), (spawned.get(key) ?? 0) + 1);
+      if (data.objects.length + template.objects.length > LIMIT) throw new Error(`打ち止め(ラストオーダー): オブジェクトは${LIMIT}個までです`);
+      spawned.set(key, no);
+      const made = instantiate(template, no, [Number(x), Number(y), Number(z)]);
+      let root: THREE.Object3D | undefined;
+      // rootから順に作る。maidはmasterができてから付ける
+      const pending = [...made];
+      while (pending.length) {
+        const at = pending.findIndex((o) => !o.master || byId.has(o.master));
+        const [o] = pending.splice(Math.max(0, at), 1);
+        if (o.camera) o.camera.no = nextCameraNo(data.objects);
+        const mesh = add(o, (o.master && byId.get(o.master)) || scene);
+        root ??= mesh;
+      }
+      sounds.sync(data.objects, data.files);
+      return root!;
     },
     /** 基本図形を作る */
     create(shape: Shape | (string & {}), x = 0, y = 0, z = 0) {
@@ -492,6 +518,7 @@ async function run(data: GameData) {
   };
   const changeLevel = (level: (typeof levels)[number]) => {
     generation++;
+    spawned.clear();
     game.scenario.stop();
     levelId = level.id;
     game.local = initialValues(level.variables);

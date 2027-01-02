@@ -2,6 +2,7 @@ import { toMeters, toShown, unitMark } from "./units";
 import { DEFAULT_LAST_ORDER, LAST_ORDERS, type Project } from "../core/project";
 import { lodSettings } from "../core/lod";
 import { ENGINES, type Engine } from "../core/physics";
+import { engineNotes } from "./engineinfo";
 import { confirmDialog } from "./dom";
 import { instancingSettings, qualitySettings, QUALITY_LEVELS } from "../core/perf";
 import { saveProject } from "../core/storage";
@@ -35,7 +36,7 @@ export async function updateProjectSettings(p: Project) {
   last.value = String(p.lastOrder ?? DEFAULT_LAST_ORDER);
   const engine = h("select", {}, ...Object.entries(ENGINES).map(([value, label]) => h("option", { value }, label)));
   engine.value = p.physics ?? "none";
-  if (!(await dialog("常識改変", "保存", field("物理エンジン", engine), field("名前", name), field("説明", desc),
+  if (!(await dialog("常識改変", "保存", field("物理エンジン", engine), engineNotes(engine), field("名前", name), field("説明", desc),
     field("解像度", preset), field("画面の幅", w), field("画面の高さ", ht), field("開始レベル", start), field("打ち止め(ラストオーダー)", last)))) return false;
   const before = p.physics ?? "none";
   // エンジンを変えると再現できない設定があるので知らせる。オブジェクトの物理設定は消さない

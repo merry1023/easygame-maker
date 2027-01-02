@@ -95,6 +95,8 @@ Blockly.common.defineBlocksWithJsonArray([
   { type: "egm_get", message0: "%1 の %2 %3", args0: [target, dropdown("PROP", [["位置", "position"], ["回転(度)", "rotation"], ["拡大率", "scale"]]), dropdown("AXIS", AXES)], output: "Number", inputsInline: true, colour: 210 },
   { type: "egm_distance", message0: "%1 と %2 の距離 ㍍⊃", args0: [value("A"), value("B")], output: "Number", inputsInline: true, colour: 210 },
   { type: "egm_look_at", message0: "%1 を %2 の方に向ける", args0: [target, value("TO")], colour: 210, ...statement },
+  { type: "egm_spawn", message0: "人造物体 %1 を X %2 Y %3 Z %4 ㍍⊃ に生成する", args0: [value("NAME", "String"), value("X", "Number"), value("Y", "Number"), value("Z", "Number")], colour: 120, ...statement },
+  { type: "egm_spawned", message0: "X %2 Y %3 Z %4 ㍍⊃ に生成した人造物体 %1", args0: [value("NAME", "String"), value("X", "Number"), value("Y", "Number"), value("Z", "Number")], colour: 120, inputsInline: true, output: "Object" },
   { type: "egm_clone", message0: "%1 を複製する", args0: [target], colour: 120, ...statement },
   { type: "egm_cloned", message0: "%1 を複製したもの", args0: [target], output: "Object", colour: 120 },
   { type: "egm_create", message0: "%1 を X %2 Y %3 Z %4 ㍍⊃ に作る", args0: [dropdown("SHAPE", CREATABLE), value("X", "Number"), value("Y", "Number"), value("Z", "Number")], colour: 120, ...statement },
@@ -174,6 +176,9 @@ gen.forBlock["egm_get"] = (b) => {
 };
 gen.forBlock["egm_distance"] = (b) => [`game.distance(${arg(b, "A", "obj")}, ${arg(b, "B", "obj")})`, Order.FUNCTION_CALL];
 gen.forBlock["egm_look_at"] = (b) => `game.lookAt(${object(b)}, ${arg(b, "TO", "obj")});\n`;
+const spawning = (b: Blockly.Block) => `game.spawn(${["NAME", "X", "Y", "Z"].map((n) => gen.valueToCode(b, n, Order.NONE) || (n === "NAME" ? "''" : "0")).join(", ")})`;
+gen.forBlock["egm_spawn"] = (b) => `${spawning(b)};\n`;
+gen.forBlock["egm_spawned"] = (b) => [spawning(b), Order.FUNCTION_CALL];
 gen.forBlock["egm_clone"] = (b) => `game.clone(${object(b)});\n`;
 gen.forBlock["egm_cloned"] = (b) => [`game.clone(${object(b)})`, Order.FUNCTION_CALL];
 const creation = (b: Blockly.Block) => `game.create('${b.getFieldValue("SHAPE")}', ${vector(b).join(", ")})`;
