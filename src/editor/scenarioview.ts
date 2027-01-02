@@ -4,12 +4,13 @@ import { BLOCK_TYPES, parseScenario, supported, type Block, type BlockType } fro
 import { button, h } from "./dom";
 
 const DRAG = "application/x-egm-sef";
+const lastSelected = new Map<string, string>(); // 開き直しても同じブロックを選ぶ
 
 export function createScenarioView(file: ProjectFile, files: () => ProjectFile[], save: () => void) {
   const data = parseScenario(file.code);
   const list = h("div", { className: "sef-list" });
   const inspector = h("div", { className: "sef-inspector" });
-  let selected = data.blocks[0]?.id;
+  let selected = data.blocks.find((b) => b.id === lastSelected.get(file.id))?.id ?? data.blocks[0]?.id;
   const listeners = new Set<(b?: Block) => void>();
   const current = () => data.blocks.find((b) => b.id === selected);
   // 入力中は一覧を作り直さない(カーソルが外れるため)
@@ -30,6 +31,7 @@ export function createScenarioView(file: ProjectFile, files: () => ProjectFile[]
   const pick = (id: string) => {
     if (selected === id) return;
     selected = id;
+    lastSelected.set(file.id, id);
     for (const [key, card] of cards) card.classList.toggle("selected", key === id);
     renderInspector();
     listeners.forEach((f) => f(current()));
@@ -65,6 +67,7 @@ export function createScenarioView(file: ProjectFile, files: () => ProjectFile[]
   }
   function renderList() {
     cards.clear();
+    if (selected) lastSelected.set(file.id, selected);
     list.replaceChildren(...(data.blocks.length ? data.blocks.map((b, i) => {
       const head = h("div", { className: "sef-card-head", draggable: true, title: "ドラッグで並べ替え" }, `${i + 1}. ${BLOCK_TYPES[b.type]}`);
       head.ondragstart = (e) => e.dataTransfer!.setData(DRAG, b.id);
@@ -123,7 +126,7 @@ export function createScenarioView(file: ProjectFile, files: () => ProjectFile[]
   renderList();
   renderInspector();
   return {
-    element, inspector, focus: () => format.focus(), destroy() { listeners.clear(); },
+    element, inspector, focus: () => format.focus(), destroy() { listeners.clear(); element.remove(); inspector.remove(); },
     /** 選択中のブロックが変わるたびに呼ぶ */
     watch(f: (b?: Block) => void) { listeners.clear(); listeners.add(f); f(current()); },
   };
