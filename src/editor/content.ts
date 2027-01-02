@@ -1,3 +1,4 @@
+import { byGenre, createItemMenu } from "./addgenres";
 import { shortcutOf } from "./shortcuts";
 import { createLogView } from "./logview";
 import { mediaType, newScript, uniqueName, type ProjectFile } from "../core/files";
@@ -113,7 +114,18 @@ export function createContent(o: Options) {
     menu.style.left = `${Math.min(e.clientX, win.innerWidth - 170)}px`;
     menu.style.top = `${Math.min(e.clientY, win.innerHeight - menu.offsetHeight - 8)}px`;
   };
-  const newItems: [string, () => void][] = [["インポート", () => picker.click()], ["新しいjsファイル", () => create("js")], ["新しいbpファイル", () => create("bp")], ["新しい構造体ファイル", () => create("struct")], ["新しいUIファイル", () => create("ui")], ["新しいシナリオファイル(.sef)", () => create("sef")], ["新しいフォルダ", () => create("folder")]];
+  const newMenu = createItemMenu("追加するもの", () => byGenre([
+    ["取り込み", ["import"]], ["スクリプト", ["js", "bp"]], ["画面・物語", ["ui", "sef"]], ["データ", ["struct"]], ["整理", ["folder"]],
+  ], [
+    { key: "import", label: "インポート", run: () => picker.click() },
+    { key: "js", label: "新しいjsファイル", run: () => create("js") },
+    { key: "bp", label: "新しいbpファイル", run: () => create("bp") },
+    { key: "struct", label: "新しい構造体ファイル", run: () => create("struct") },
+    { key: "ui", label: "新しいUIファイル", run: () => create("ui") },
+    { key: "sef", label: "新しいシナリオファイル(.sef)", run: () => create("sef") },
+    { key: "folder", label: "新しいフォルダ", run: () => create("folder") },
+  ]));
+  const openNew = (e: MouseEvent) => { e.preventDefault(); newMenu.open(e.clientX, e.clientY); };
 
   const dropInto = (el: HTMLElement, parent?: string) => {
     el.ondragover = (e) => e.dataTransfer?.types.includes(FILE_DRAG) && e.preventDefault();
@@ -208,7 +220,7 @@ export function createContent(o: Options) {
   };
   grid.classList.toggle("below", loadTileView() === "below");
 
-  grid.oncontextmenu = (e) => showMenu(e, newItems);
+  grid.oncontextmenu = openNew;
   grid.onclick = (e) => { if (e.target === grid) { picked.clear(); mark(); } };
   const files = h("div", { className: "content-files" },
     h("div", { className: "toolbar" }, button("＋", () => {}), button("インポート", () => picker.click()), path), grid);
@@ -232,7 +244,7 @@ export function createContent(o: Options) {
   };
   const plus = files.querySelector("button")!; // タブではなく、ツールバーの「＋」
   plus.ariaLabel = "新規作成";
-  plus.onclick = (e) => showMenu(e, newItems);
+  plus.onclick = openNew;
   element.onkeydown = (e) => {
     e.stopPropagation(); // Deleteなどでオブジェクトが消えないように
     if (e.target instanceof HTMLInputElement || files.hidden) return;

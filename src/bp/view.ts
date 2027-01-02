@@ -147,7 +147,7 @@ export function createBpView(element: HTMLElement, file: ProjectFile, onChange: 
     trashcan: true,
     theme: matchMedia("(prefers-color-scheme: dark)").matches ? DARK : Blockly.Themes.Classic,
     grid: { spacing: 24, length: 2, colour: "#8892a6", snap: true },
-    zoom: { controls: true, wheel: true, startScale: 0.9 },
+    zoom: { controls: true, wheel: true, startScale: 0.7 },
     move: { scrollbars: true, drag: true, wheel: false },
   });
   // キー操作もメニューもws.undoを通る

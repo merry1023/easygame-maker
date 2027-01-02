@@ -1,4 +1,5 @@
 // ブロックの追加メニュー(検索と、ジャンル別の階層)
+import { activeDocument, listenAll } from "../editor/windows";
 import { button, h, ruby } from "../editor/dom";
 import type { Entry } from "./catalog";
 
@@ -7,8 +8,8 @@ const load = (): string[] => {
   try { return JSON.parse(localStorage.getItem(STORE) ?? "[]"); } catch { return []; }
 };
 
-export function createAddMenu(root: () => Entry[], choose: (entry: Entry, x: number, y: number) => void) {
-  const search = h("input", { type: "search", placeholder: "ブロックを検索", ariaLabel: "ブロックを検索" });
+export function createAddMenu(root: () => Entry[], choose: (entry: Entry, x: number, y: number) => void, what = "ブロック") {
+  const search = h("input", { type: "search", placeholder: `${what}を検索`, ariaLabel: `${what}を検索` });
   const crumbs = h("nav", { className: "crumbs" });
   const list = h("div", { className: "add-list" });
   const element = h("div", { className: "add-menu", hidden: true }, search, crumbs, list);
@@ -36,7 +37,7 @@ export function createAddMenu(root: () => Entry[], choose: (entry: Entry, x: num
       }
     });
     b.append(h("span", {}, ...ruby(entry.label)), h("small", {}, "children" in entry ? "▸" : path));
-    if ("children" in entry) return b;
+    if (!("block" in entry)) return b; // お気に入りはブロックだけ
     const liked = load().includes(keyOf(entry));
     const star = button(liked ? "★" : "☆", () => {
       const rest = load().filter((k) => k !== keyOf(entry));
@@ -77,8 +78,7 @@ export function createAddMenu(root: () => Entry[], choose: (entry: Entry, x: num
     else return;
     e.preventDefault();
   };
-  const outside = (e: Event) => { if (!element.contains(e.target as Node)) close(); };
-  addEventListener("pointerdown", outside, true);
+  const off = listenAll("pointerdown", (e) => { if (!element.contains(e.target as Node)) close(); });
 
   return {
     element,
@@ -86,15 +86,19 @@ export function createAddMenu(root: () => Entry[], choose: (entry: Entry, x: num
     /** ブロックを置く位置を、メニューの位置と別にする */
     center(x: number, y: number) { at = { x, y }; },
     open(x: number, y: number) {
+      // 画面に置いていなければ、操作中のウィンドウに出す
+      const doc = activeDocument();
+      if (!element.isConnected || element.ownerDocument !== doc) doc.body.append(element);
+      const win = element.ownerDocument.defaultView!;
       at = { x, y };
       trail = [];
       search.value = "";
       element.hidden = false;
       render();
-      element.style.left = `${Math.max(4, Math.min(x, innerWidth - element.offsetWidth - 4))}px`;
-      element.style.top = `${Math.max(4, Math.min(y, innerHeight - element.offsetHeight - 4))}px`;
+      element.style.left = `${Math.max(4, Math.min(x, win.innerWidth - element.offsetWidth - 4))}px`;
+      element.style.top = `${Math.max(4, Math.min(y, win.innerHeight - element.offsetHeight - 4))}px`;
       search.focus();
     },
-    dispose() { removeEventListener("pointerdown", outside, true); },
+    dispose() { off(); element.remove(); },
   };
 }

@@ -322,3 +322,20 @@ body.allow-select .editor, body.allow-select .editor * { user-select:text !impor
   .lyrics-panel, .lyrics-panel.shut { flex:none; width:auto; height:320px; border-left:0; border-top:1px solid var(--line); }
   .lyrics-panel.shut { height:auto; }
 }
+
+/* 全体を小さめに(以前のおよそ75〜80%) */
+body { font-size:11.5px; line-height:1.5; }
+body.play-window { font-size:15px; line-height:1.6; }
+button, input, textarea, select { padding:2px 7px; }
+h2 { font-size:14px; } h3 { font-size:11.5px; margin:10px 0 3px; }
+.note, .drop, .tiles.below .tile-name { font-size:10.5px; }
+.tiles { gap:5px; padding:5px; }
+.tiles.below button { width:76px; }
+.tiles.below .tile-icon { font-size:30px; }
+.editor { grid-template-columns:var(--l,min(var(--nav-w,160px),35vw)) minmax(0,1fr) var(--r,min(var(--aside-w,190px),35vw)); grid-template-rows:auto minmax(0,1fr) var(--b,min(var(--content-h,150px),60vh)); }
+.editor.swap { grid-template-columns:var(--r,min(var(--aside-w,190px),35vw)) minmax(0,1fr) var(--l,min(var(--nav-w,160px),35vw)); }
+.menubar { padding:1px 6px; }
+.add-menu { width:230px; font-size:11.5px; }
+.ui-status { position:absolute; top:4px; left:8px; z-index:5; color:#ffd966; pointer-events:none; text-shadow:0 0 3px #000; }
+.preview { position:relative; }
+.menubar .menu { max-height:80vh; overflow:auto; }
