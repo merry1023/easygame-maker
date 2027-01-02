@@ -4,8 +4,8 @@ export type MenuItem = [label: string, run?: () => void];
 
 const STORE = "egm-menu-compact";
 const loadCompact = () => {
-  try { return localStorage.getItem(STORE) === "1"; }
-  catch { return false; }
+  try { return localStorage.getItem(STORE) !== "0"; } // 最初は☰にまとめる
+  catch { return true; }
 };
 export function setCompact(bar: HTMLElement, on: boolean) {
   bar.classList.toggle("compact", on);

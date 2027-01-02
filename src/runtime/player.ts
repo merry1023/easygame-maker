@@ -21,8 +21,12 @@ import { createGameApi } from "./api";
 import { createTemplates } from "./templates";
 
 import { createGameUi } from "./ui";
+import { createPhysics } from "./physics";
+import type { Engine } from "../core/physics";
+import type { Backend } from "../physics/types";
 
 export interface GameData {
+  physics?: Engine;
   objects: SceneObject[];
   files: ProjectFile[];
   levelScripts: string[];
@@ -40,7 +44,7 @@ export interface GameData {
   globalUi?: string[];
 }
 
-interface Script { start?: Function; update?: Function; block?: () => string }
+interface Script { start?: Function; update?: Function; command?: Function; block?: () => string }
 interface Instance extends Script { api?: object; id: string; name: string; obj: THREE.Mesh | null }
 export interface ErrorPlace { file: string; line?: number; block?: string }
 
@@ -65,6 +69,16 @@ const worldOf = (p: Point) => {
 };
 
 let hideLoading = async () => {};
+
+/** ログ用の表示。オブジェクトは名前、ベクトルなどは中身を出す */
+function readable(v: unknown): string {
+  if (v instanceof THREE.Object3D) return v.name;
+  if (Array.isArray(v)) return v.map(readable).join(", ");
+  if (v && Object.getPrototypeOf(v) === Object.prototype) {
+    return `{${Object.entries(v).map(([k, x]) => `${k}: ${typeof x === "number" ? Math.round(x * 100) / 100 : readable(x)}`).join(", ")}}`;
+  }
+  return String(v);
+}
 
 // 再生タブに依頼して、返事を待つ
 const waiting = new Map<number, (ok: boolean) => void>();
@@ -148,6 +162,9 @@ async function run(data: GameData) {
       },
     }, { lod, instancing, quality });
   const sources = new Map<THREE.Object3D, SceneObject>();
+  const factory = (window as { egmPhysics?: () => Promise<Backend> }).egmPhysics;
+  if (data.physics && data.physics !== "none" && !factory) send("error", "物理エンジンを読み込めませんでした");
+  const physics = createPhysics(await factory?.(), sources, (text) => send("error", text));
   // インスペクタの項目をスクリプトから読み書きできるようにする
   const register = (o: SceneObject, mesh: (typeof meshes)[number]) => {
     sources.set(mesh, o);
@@ -306,7 +323,14 @@ async function run(data: GameData) {
     reset(name: unknown) { clocks.delete(String(name)); },
     time: clockTime,
   };
+  // 指令。送った分は、次の処理でまとめて届ける(受けた側がまた送っても止まらないように)
+  let mail: { name: string; target: unknown }[] = [];
+  const command = {
+    /** targetは、省略で全員。オブジェクトか、オブジェクト名を指定できる */
+    send(name: unknown, target?: unknown) { mail.push({ name: String(name), target }); },
+  };
   const game = {
+    command,
     /** ゲーム内の時間で待つ。0秒なら次のフレームまで */
     wait: (seconds: number) => new Promise<void>((resolve) => timers.push({ at: elapsed + Math.max(0, Number(seconds) || 0), resolve })),
     waitUntil: (check: () => unknown) => watch(check, true),
@@ -368,7 +392,7 @@ async function run(data: GameData) {
       obj.lookAt(worldOf(target));
       if ("cameraNo" in obj) obj.rotateY(Math.PI); // カメラは-Zが前
     },
-    log: (...args: unknown[]) => send("log", args.map(String).join(" ")),
+    log: (...args: unknown[]) => send("log", args.map(readable).join(" ")),
     // エンジン開発者のおすすめ(実際の処理は再生ウィンドウ側)
     rickroll: (url: unknown = RICKROLL_URL) => send("rickroll", String(url)),
     trial: () => send("trial"),
@@ -392,6 +416,7 @@ async function run(data: GameData) {
     openUrl: (url: unknown) => send("openUrl", String(url)),
     /** "notification"・"popup"・"fullscreen"の許可を求める。成否を返す */
     requestPermission: (kind: unknown) => ask("permission", kind),
+    physics: physics.api,
     flowLog: createFlowLog((text) => send("log", `(米) ${text}`)),
     /** 遠くの3Dモデルを軽くする設定: enabled・near・far */
     lod,
@@ -426,7 +451,7 @@ async function run(data: GameData) {
         let factory = factories.get(id);
         if (!factory) {
           factory = new Function(`${file.code ?? ""}
-;return { start: typeof start === "function" ? start : undefined, update: typeof update === "function" ? update : undefined, block: () => typeof egmBlock === "string" ? egmBlock : "" };`) as () => unknown;
+;return { start: typeof start === "function" ? start : undefined, update: typeof update === "function" ? update : undefined, command: typeof command === "function" ? command : undefined, block: () => typeof egmBlock === "string" ? egmBlock : "" };`) as () => unknown;
           factories.set(id, factory);
         }
         instances.push({ ...(factory() as Script), id: file.id, name: file.name, obj });
@@ -459,7 +484,7 @@ async function run(data: GameData) {
   data.objects.forEach((o, i) => load(o.scripts ?? [], meshes[i]));
 
   // エラーが出たスクリプトは止める(毎フレーム同じエラーが出ないように)
-  const call = (s: Instance, fn: "start" | "update", dt?: number) => {
+  const call = (s: Instance, fn: "start" | "update" | "command", arg?: number | string) => {
     const fail = (e: unknown) => {
       if (fn === "update" && !s.update) return; // 止めた後に届いたエラー
       send("error", `${s.name} (${s.obj?.name ?? "全体/レベル"}) ${fn}: ${e}`,
@@ -468,7 +493,7 @@ async function run(data: GameData) {
     };
     try {
       const api = globals.has(s) ? game : (s.api ??= levelApi());
-      const result = s[fn]?.(s.obj, api, dt) as Promise<unknown> | undefined;
+      const result = s[fn]?.(s.obj, api, arg) as Promise<unknown> | undefined;
       result?.catch?.(fail); // asyncの関数
     } catch (e) {
       fail(e);
@@ -499,6 +524,7 @@ async function run(data: GameData) {
   };
   await Promise.all(meshes.map((m) => m.userData.ready)); // モデルがそろってから始める
   await hideLoading();
+  physics.sync(); // startの中で力を加えられるように、先に作る
   instances.forEach((s) => call(s, "start"));
   // カメラのオブジェクトをスクリプトで動かすと、視点も動く
   const follow = () => {
@@ -572,6 +598,12 @@ async function run(data: GameData) {
     due.forEach((t) => t.resolve());
     runWatches();
     runJobs();
+    for (const { name, target } of mail.splice(0)) {
+      for (const s of [...instances]) {
+        const to = target == null || target === "" || (typeof target === "string" ? s.obj?.name === target : s.obj === target);
+        if (s.command && to && instances.includes(s)) call(s, "command", name);
+      }
+    }
     if (next) {
       const level = next;
       next = undefined;
@@ -586,6 +618,7 @@ async function run(data: GameData) {
     }
     instances.forEach((s) => call(s, "update", advance));
     templates.update(advance);
+    physics.step(advance);
     ui.frame();
     follow();
     sounds.update(camera, (id) => byId.get(id));

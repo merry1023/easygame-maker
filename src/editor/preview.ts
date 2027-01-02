@@ -1,6 +1,8 @@
 // 素材のプレビュー(画像は閲覧と簡単な編集、音声と動画は再生)
 import type { Media, ProjectFile } from "../core/files";
 import { button, confirmDialog, h } from "./dom";
+import { createLyricsPanel } from "./lyrics";
+import { videoControls } from "./videoview";
 
 interface Actions {
   overwrite(data: string): void;
@@ -9,7 +11,7 @@ interface Actions {
 }
 
 export function createPreview(file: ProjectFile, media: Exclude<Media, "model" | "text">, actions: Actions) {
-  return media === "image" ? imageView(file, actions) : playerView(file, media);
+  return media === "image" ? imageView(file, actions) : media === "video" ? videoView(file) : audioView(file);
 }
 
 function imageView(file: ProjectFile, actions: Actions) {
@@ -212,8 +214,40 @@ function imageView(file: ProjectFile, actions: Actions) {
   };
 }
 
-function playerView(file: ProjectFile, media: "audio" | "video") {
-  const player = h(media, { preload: "auto" });
+/** 読み込み・後片付けは、音声と動画で共通 */
+function mediaSource(file: ProjectFile, player: HTMLMediaElement, info: HTMLElement) {
+  // data URLのままだとシークできないことがあるのでBlob URLにする
+  let url = "", closed = false;
+  player.onerror = () => (info.textContent = "このブラウザでは再生できない形式です");
+  fetch(file.data!).then((r) => r.blob()).then((blob) => {
+    if (closed) return;
+    player.src = url = URL.createObjectURL(blob);
+  }).catch(() => (info.textContent = "読み込めませんでした"));
+  return () => {
+    closed = true;
+    player.pause();
+    player.removeAttribute("src");
+    if (url) URL.revokeObjectURL(url);
+  };
+}
+
+function videoView(file: ProjectFile) {
+  const player = h("video", { preload: "auto" });
+  const info = h("p", { role: "status" });
+  const start = () => void player.play().catch(() => (info.textContent = "再生できませんでした"));
+  const menu = videoControls(player, start);
+  const element = h("div", { className: "preview" }, h("div", { className: "player" }, player, info), menu.element);
+  const release = mediaSource(file, player, info);
+  return {
+    element,
+    focus: () => player.focus(),
+    hide: () => player.pause(),
+    destroy() { release(); menu.dispose(); element.remove(); },
+  };
+}
+
+function audioView(file: ProjectFile) {
+  const player = h("audio", { preload: "auto" });
   const time = h("span");
   const seek = h("input", { type: "range", min: "0", max: "0", step: "any", value: "0", ariaLabel: "再生位置" });
   const info = h("p", { role: "status" });
@@ -226,31 +260,47 @@ function playerView(file: ProjectFile, media: "audio" | "video") {
   const amount = () => Math.abs(step.valueAsNumber) || 10;
   const jump = () => { if (Number.isFinite(position.valueAsNumber)) move(position.valueAsNumber); };
   position.onkeydown = (e) => { if (e.key === "Enter") jump(); };
+  // プレビューの音量(次に開いたときも同じ)
+  const volume = h("input", { type: "range", min: "0", max: "100", step: "1", ariaLabel: "音量" });
+  const percent = h("span");
+  const setVolume = (value: number) => {
+    player.volume = value / 100;
+    volume.value = String(value);
+    percent.textContent = `${value}%`;
+  };
+  let saved = 100;
+  try { saved = Number(localStorage.getItem("egm-preview-volume") ?? 100); } catch { /* 保存できない環境 */ }
+  setVolume(Number.isFinite(saved) ? Math.max(0, Math.min(100, saved)) : 100);
+  volume.oninput = () => {
+    setVolume(volume.valueAsNumber);
+    try { localStorage.setItem("egm-preview-volume", volume.value); } catch { /* 今だけ有効 */ }
+  };
   const details = h("div", { className: "details" });
-  // 動画は、画面をクリック(またはSpace・Enter)で再生と一時停止
-  if (media === "video") {
-    player.tabIndex = 0;
-    player.title = "クリックで再生・一時停止";
-    player.onclick = () => toggle.click();
-    player.onkeydown = (e) => { if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); toggle.click(); } };
-  }
-  const element = h("div", { className: "preview" }, h("div", { className: "player" },
-    ...(media === "audio" ? [h("p", {}, `🎵 ${file.name}`)] : []), player,
+  const layout = h("div", { className: "audio-layout" }, h("div", { className: "player" },
+    h("p", {}, `🎵 ${file.name}`), player,
     h("div", { className: "seek" }, seek, time, h("span", { className: "jump" }, position, "秒の位置へ", button("移動", jump))),
-    h("div", { className: "row controls" }, ...(media === "audio" ? [toggle] : []), restart, button("⏪ 戻す", () => move(player.currentTime - amount())), step, "秒",
-      button("進める ⏩", () => move(player.currentTime + amount()))), info, details));
+    h("div", { className: "row controls" }, toggle, restart, button("⏪ 戻す", () => move(player.currentTime - amount())), step, "秒",
+      button("進める ⏩", () => move(player.currentTime + amount()))),
+    h("div", { className: "row" }, "🔊 音量", volume, percent), info, details));
+  const element = h("div", { className: "preview" }, layout);
+  let lyrics: ReturnType<typeof createLyricsPanel> | undefined;
 
-  if (media === "audio") {
-    details.textContent = "曲の情報を読み込み中…";
-    import("./audiometa").then(({ audioInfo }) => audioInfo(file.data!)).then((m) => {
-      const rows = [["曲名", m.title], ["アーティスト", m.artist], ["アルバム", m.album], ["作曲者", m.composer], ["年", m.year]].filter(([, v]) => v);
-      details.replaceChildren(
-        ...(m.picture ? [h("img", { src: m.picture, alt: "アルバム画像" })] : []),
-        h("dl", {}, ...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
-        ...(m.lyrics ? [h("h3", {}, "歌詞"), h("p", { className: "lyrics" }, m.lyrics)] : []),
-        ...(!rows.length && !m.picture && !m.lyrics ? [h("p", { className: "note" }, "このファイルには曲の情報が入っていません。")] : []));
-    }).catch(() => (details.textContent = "曲の情報は読み取れませんでした。"));
-  }
+  let closed = false;
+  details.textContent = "曲の情報を読み込み中…";
+  import("./audiometa").then(({ audioInfo }) => audioInfo(file.data!)).then((m) => {
+    if (closed) return;
+    const rows = [["曲名", m.title], ["アーティスト", m.artist], ["アルバム", m.album], ["作曲者", m.composer], ["年", m.year]].filter(([, v]) => v);
+    const lines = m.lines ?? [];
+    details.replaceChildren(
+      ...(m.picture ? [h("img", { src: m.picture, alt: "アルバム画像" })] : []),
+      h("dl", {}, ...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
+      ...(!rows.length && !m.picture && !m.lyrics && !lines.length ? [h("p", { className: "note" }, "このファイルには曲の情報が入っていません。")] : []));
+    // 歌詞があれば、右側に欄を作る
+    if (m.lyrics || lines.length) {
+      lyrics = createLyricsPanel(player, m.lyrics, lines);
+      layout.append(lyrics.element);
+    }
+  }).catch(() => (details.textContent = "曲の情報は読み取れませんでした。"));
 
   const format = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const update = () => {
@@ -261,26 +311,18 @@ function playerView(file: ProjectFile, media: "audio" | "video") {
     toggle.textContent = player.paused ? "▶ 再生" : "⏸ 一時停止";
   };
   for (const type of ["loadedmetadata", "durationchange", "timeupdate", "play", "pause", "ended", "seeked"]) player.addEventListener(type, update);
-  player.onerror = () => (info.textContent = "このブラウザでは再生できない形式です");
   seek.oninput = () => { player.currentTime = seek.valueAsNumber; };
   update();
-
-  // data URLのままだとシークできないことがあるのでBlob URLにする
-  let url = "", closed = false;
-  fetch(file.data!).then((r) => r.blob()).then((blob) => {
-    if (closed) return;
-    player.src = url = URL.createObjectURL(blob);
-  }).catch(() => (info.textContent = "読み込めませんでした"));
+  const release = mediaSource(file, player, info);
 
   return {
     element,
-    focus: () => (media === "video" ? player : toggle).focus(),
+    focus: () => toggle.focus(),
     hide: () => player.pause(),
     destroy() {
       closed = true;
-      player.pause();
-      player.removeAttribute("src");
-      if (url) URL.revokeObjectURL(url);
+      lyrics?.destroy();
+      release();
       element.remove();
     },
   };

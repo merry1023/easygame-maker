@@ -34,7 +34,8 @@ export function play(win: Window, data: GameData, onClose: () => void, onLog: (t
   frame.setAttribute("sandbox", "allow-scripts"); // allow-same-originは付けない
   frame.allow = "autoplay; fullscreen"; // 環境音と全画面表示
   frame.srcdoc = `<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block}</style>
-<body><script src="${new URL("/runtime.js", location.href)}"></script></body>`;
+<body>${[...(data.physics && data.physics !== "none" ? [`/physics-${data.physics}.js`] : []), "/runtime.js"]
+    .map((file) => `<script src="${new URL(file, location.href)}"></script>`).join("")}</body>`;
 
   const list = el("ol", "console");
   const handle = el("button", "drawer-handle");

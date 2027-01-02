@@ -1,5 +1,6 @@
 // Blender風の操作: G移動 / R回転 / S拡大縮小 → X,Y,Zで軸指定 → 数字入力 → クリックで確定
 import * as THREE from "three";
+import { lengthUnit, toMeters } from "./units";
 
 type Kind = "g" | "r" | "s";
 type Axis = 0 | 1 | 2;
@@ -24,7 +25,8 @@ export function createModal(camera: THREE.PerspectiveCamera, canvas: HTMLElement
     mesh.quaternion.copy(state.quaternion);
     mesh.scale.copy(state.scale);
     const n = (axis !== undefined || state.dir) && typed !== "" ? Number(typed) : NaN;
-    const num = Number.isFinite(n) ? n : typed === "-" ? 0 : undefined;
+    // 移動の数値は、選んでいる長さの単位で受け取る
+    const num = Number.isFinite(n) ? (kind === "g" ? toMeters(n) : n) : typed === "-" ? 0 : undefined;
     // 押し出し中は軸を指定しない限り面の向きに沿って動かす
     const unit = axis !== undefined ? new THREE.Vector3().setComponent(axis, 1) : kind === "g" ? state.dir : undefined;
     const center = toScreen(position);
@@ -56,7 +58,7 @@ export function createModal(camera: THREE.PerspectiveCamera, canvas: HTMLElement
       else mesh.scale.setComponent(axis, state.scale.getComponent(axis) * factor || 0.01);
     }
     onChange();
-    info(`${LABEL[kind]} ${axis === undefined ? "" : "XYZ"[axis] + "軸"} ${typed}(クリック/Enterで確定、Esc/右クリックで取消)`);
+    info(`${LABEL[kind]} ${axis === undefined ? "" : "XYZ"[axis] + "軸"} ${typed}${kind === "g" && typed ? lengthUnit() : ""}(クリック/Enterで確定、Esc/右クリックで取消)`);
   }
 
   return {

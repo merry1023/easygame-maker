@@ -3,6 +3,7 @@ import { parseValue, type KindValue, type ObjectKind } from "../core/objectkinds
 import { fontPicker } from "./fontpicker";
 import { mediaType, type ProjectFile } from "../core/files";
 import { ALIGNS, FACES, SHAPE_FACES, type Face, type SceneObject, type Shape, type TextData, TEXT_DEFAULTS } from "../core/scene";
+import { toMeters, toShown, unitMark } from "./units";
 import { FILE_DRAG } from "./content";
 import { h } from "./dom";
 
@@ -120,8 +121,9 @@ export function dataFields(fields: (ObjectKind["fields"][number] & { inverted?: 
       select.onchange = () => set(select.value);
       return h("label", {}, field.label, select);
     }
-    const input = h("input", { type: field.type, value: String(value), ...(field.type === "number" ? { step: "any" } : {}) });
-    input.onchange = () => set(input.value);
-    return h("label", {}, field.label, input);
+    const length = field.type === "number" && !!field.length;
+    const input = h("input", { type: field.type, value: String(length ? toShown(value as number) : value), ...(field.type === "number" ? { step: "any" } : {}) });
+    input.onchange = () => set(length && input.value !== "" ? toMeters(Number(input.value)) : input.value);
+    return h("label", {}, field.label, length ? h("span", { className: "unit" }, input, unitMark()) : input);
   });
 }

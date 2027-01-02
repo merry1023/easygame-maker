@@ -2,3 +2,4 @@ node_modules
 dist
 .wrangler
 public/runtime.js
+public/physics-*.js

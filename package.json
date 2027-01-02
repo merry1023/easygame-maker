@@ -4,8 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite build -c vite.runtime.config.ts && vite",
-    "build": "tsc && vite build -c vite.runtime.config.ts && vite build",
+    "runtime": "vite build -c vite.runtime.config.ts && EGM_ENTRY=rapier vite build -c vite.runtime.config.ts && EGM_ENTRY=cannon vite build -c vite.runtime.config.ts",
+    "dev": "npm run runtime && vite",
+    "build": "tsc && npm run runtime && vite build",
     "preview": "vite preview"
   },
   "devDependencies": {
@@ -19,7 +20,9 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.44.5",
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "blockly": "^13.5.1",
+    "cannon-es": "^0.20.0",
     "codemirror": "^6.0.2",
     "meshoptimizer": "^1.3.0",
     "music-metadata": "^13.5.1",

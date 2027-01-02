@@ -5,7 +5,7 @@ import type * as THREE from "three";
 
 export type KindValue = number | string | boolean;
 export type KindField = { key: string; label: string } & (
-  | { type: "number"; default: number; min?: number; max?: number }
+  | { type: "number"; default: number; min?: number; max?: number; length?: boolean } // lengthは長さ(画面の単位に合わせる)
   | { type: "text"; default: string }
   | { type: "color"; default: string }
   | { type: "boolean"; default: boolean }

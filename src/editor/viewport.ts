@@ -9,6 +9,7 @@ import { FILE_DRAG } from "./content";
 import { dialog, h } from "./dom";
 import { createModal } from "./modal";
 import { parseUi, type Size } from "../core/ui";
+import { collidersOf, physicsOf, scaled } from "../core/physics";
 import { renderLayer } from "../runtime/ui";
 import { listenAll } from "./windows";
 import { createPolyEdit, ELEMENTS, type ElementKind } from "./polyedit";
@@ -567,7 +568,7 @@ export function createViewport(events: Events) {
     if (!gameView) return renderer.render(scene, camera);
     const r = fitted();
     const icons = objects.flatMap((o) => (o.type === "sound" || o.type === "camera" ? meshes.get(o.id) ?? [] : []));
-    const helpers = [grid, axes, gizmo.getHelper(), poly.overlay, ...icons];
+    const helpers = [grid, axes, gizmo.getHelper(), poly.overlay, wires, ...icons];
     const shown = helpers.map((x) => x.visible);
     helpers.forEach((x) => (x.visible = false));
     const view = levelCamera();
@@ -580,6 +581,39 @@ export function createViewport(events: Events) {
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, wrap.clientWidth, wrap.clientHeight);
     helpers.forEach((x, i) => (x.visible = shown[i]));
+  }
+
+  // 当たり判定の表示(見た目とは別の緑の線)
+  const wires = new THREE.Group();
+  scene.add(wires);
+  let showWires = false;
+  function drawColliders() {
+    for (const line of [...wires.children] as THREE.LineSegments[]) { line.geometry.dispose(); wires.remove(line); }
+    if (!showWires) return;
+    for (const o of objects) {
+      const p = physicsOf(o), mesh = meshes.get(o.id);
+      if (!p || !mesh?.visible) continue;
+      mesh.updateWorldMatrix(true, false);
+      const position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3();
+      mesh.matrixWorld.decompose(position, rotation, scale);
+      let bounds;
+      if (["mesh", "model", "image", "text"].includes(o.type)) {
+        mesh.geometry.computeBoundingBox();
+        const box = o.type === "model" ? new THREE.Box3().setFromObject(mesh).applyMatrix4(mesh.matrixWorld.clone().invert()) : mesh.geometry.boundingBox!;
+        bounds = { center: box.getCenter(new THREE.Vector3()).toArray(), size: box.getSize(new THREE.Vector3()).toArray() };
+      }
+      for (const c of collidersOf(o.type, p, bounds).map((x) => scaled(x, scale.toArray()))) {
+        const [w, ht, d] = c.size;
+        const shape = c.shape === "sphere" ? new THREE.SphereGeometry(w / 2, 12, 8)
+          : c.shape === "cylinder" ? new THREE.CylinderGeometry(w / 2, w / 2, ht, 16) : new THREE.BoxGeometry(w, ht, d);
+        const line = new THREE.LineSegments(c.shape === "sphere" ? new THREE.WireframeGeometry(shape) : new THREE.EdgesGeometry(shape),
+          new THREE.LineBasicMaterial({ color: 0x35ff6b, depthTest: false }));
+        shape.dispose();
+        line.position.copy(new THREE.Vector3(...c.position).applyQuaternion(rotation).add(position));
+        line.quaternion.copy(rotation);
+        wires.add(line);
+      }
+    }
   }
 
   const clock = new THREE.Timer();
@@ -612,6 +646,7 @@ export function createViewport(events: Events) {
     setMode: (mode: Mode) => gizmo.setMode(mode),
     openKeySettings: settings,
     setOverlay,
+    setColliders(show: boolean) { showWires = show; drawColliders(); },
     startEdit,
     stopEdit,
     restart,
@@ -649,6 +684,7 @@ export function createViewport(events: Events) {
         mesh.userData.geometry = edited.geometry;
         poly.set(mesh, data, external ? new Set() : poly.selected);
       }
+      drawColliders();
       target();
       updateHint();
     },

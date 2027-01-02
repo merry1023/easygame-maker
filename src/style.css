@@ -249,7 +249,6 @@ nav.tree > .manager { height:40%; min-height:80px; overflow:auto; margin-top:0; 
 .outliner-head { display:flex; gap:4px; align-items:center; margin:6px 0; }
 .outliner-head input { flex:1; min-width:0; }
 .outliner-head .add-folder { flex:none; padding:2px 6px; }
-.player video { cursor:pointer; }
 .player .seek { width:min(860px,100%); flex-wrap:wrap; }
 .player .seek input[type=range] { flex:1 1 160px; }
 .player .jump { display:flex; gap:4px; align-items:center; font-size:12px; }
@@ -271,6 +270,7 @@ body.allow-select .editor, body.allow-select .editor * { user-select:text !impor
 /* レベルの一覧(上が先。ドラッグで並べ替え) */
 .level-list { width:100%; margin:0; padding:0; list-style:none; display:grid; gap:2px; }
 .level-list button { width:100%; text-align:left; }
+.help { display:inline-block; margin-left:4px; opacity:.7; cursor:help; }
 .used-vars { border-bottom:1px solid var(--line); margin-bottom:8px; padding-bottom:8px; } .used-var { display:flex; justify-content:space-between; gap:8px; } .used-var span { overflow-wrap:anywhere; } .used-var small { opacity:.7; text-align:right; }
 .sef { flex:1; min-height:0; display:flex; flex-direction:column; }
 .sef-list { flex:1; overflow:auto; padding:8px; }
@@ -308,3 +308,45 @@ body.allow-select .editor, body.allow-select .editor * { user-select:text !impor
 .particle-form label.check { flex-direction:row; align-items:center; gap:6px; }
 .particle-form label.check input { width:auto; }
 .particle-form h3 { margin:12px 0 6px; }
+.unit-switch { flex:none; min-height:0; padding:0 2px; border-color:transparent; font-size:inherit; }
+/* 曲の情報の右側に歌詞の欄。狭いときは下に回す */
+.preview { container-type:inline-size; }
+.audio-layout { flex:1; min-height:0; display:flex; }
+.audio-layout > .player { min-width:0; }
+.lyrics-panel { display:flex; flex-direction:column; width:min(45%,440px); min-height:0; border-left:1px solid var(--line); transition:width .25s; }
+.lyrics-panel.shut { width:72px; }
+.lyrics-panel.shut .lyrics-body { display:none; }
+.lyrics-toggle { align-self:flex-start; margin:4px; font-size:12px; white-space:nowrap; }
+.lyrics-body { flex:1; min-height:0; display:flex; flex-direction:column; }
+.lyrics-head { display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; align-items:center; padding:0 8px 4px; }
+.lyrics-head .tabs { display:flex; gap:4px; }
+.lyrics-text { flex:1; min-height:0; overflow:auto; margin:0; padding:8px 12px; white-space:pre-wrap; text-align:center; line-height:1.9; }
+.lyrics-live { position:relative; flex:1; min-height:0; overflow:auto; padding:0 8px; scrollbar-width:thin; }
+/* 最初と最後の行も中央に来られるように、前後に余白を置く */
+.lyrics-live::before, .lyrics-live::after { content:""; display:block; height:50%; }
+.lyrics-live button { display:block; width:100%; margin:2px 0; padding:6px 4px; border-color:transparent; background:none; text-align:center; font-size:16px; white-space:pre-wrap; opacity:.45; transition:opacity .2s, font-size .2s; }
+.lyrics-live button.now { opacity:1; font-size:21px; font-weight:bold; }
+@container (max-width:560px) {
+  .audio-layout { flex-direction:column; overflow:auto; }
+  .audio-layout > .player { flex:none; overflow:visible; }
+  .lyrics-panel, .lyrics-panel.shut { flex:none; width:auto; height:320px; border-left:0; border-top:1px solid var(--line); }
+  .lyrics-panel.shut { height:auto; }
+}
+
+/* 全体を小さめに(以前のおよそ75〜80%) */
+body { font-size:11.5px; line-height:1.5; }
+body.play-window { font-size:15px; line-height:1.6; }
+button, input, textarea, select { padding:2px 7px; }
+h2 { font-size:14px; } h3 { font-size:11.5px; margin:10px 0 3px; }
+.note, .drop, .tiles.below .tile-name { font-size:10.5px; }
+.tiles { gap:5px; padding:5px; }
+.tiles.below button { width:76px; }
+.tiles.below .tile-icon { font-size:30px; }
+.editor { grid-template-columns:var(--l,min(var(--nav-w,160px),35vw)) minmax(0,1fr) var(--r,min(var(--aside-w,190px),35vw)); grid-template-rows:auto minmax(0,1fr) var(--b,min(var(--content-h,150px),60vh)); }
+.editor.swap { grid-template-columns:var(--r,min(var(--aside-w,190px),35vw)) minmax(0,1fr) var(--l,min(var(--nav-w,160px),35vw)); }
+.menubar { padding:1px 6px; }
+.add-menu { width:230px; font-size:11.5px; }
+.ui-status { position:absolute; top:4px; left:8px; z-index:5; color:#ffd966; pointer-events:none; text-shadow:0 0 3px #000; }
+.preview { position:relative; }
+.menubar .menu { max-height:80vh; overflow:auto; }
+.command { padding:5px 0; border-bottom:1px solid var(--line); display:grid; gap:2px; } .command-use { text-align:left; overflow-wrap:anywhere; }

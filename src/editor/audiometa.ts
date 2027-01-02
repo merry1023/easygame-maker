@@ -12,6 +12,20 @@ function repair(text: string) {
   }
 }
 
+/** 単語ごとに時刻がある歌詞は、行の先頭が改行になっている。行ごとにまとめる */
+function joinWords(parts: { text: string; timestamp?: number }[]) {
+  if (!parts.some((p) => p.text.startsWith("\n"))) return parts;
+  const lines: { text: string; timestamp?: number }[] = [];
+  for (const p of parts) {
+    if (!lines.length || p.text.startsWith("\n")) lines.push({ text: p.text, timestamp: p.timestamp });
+    else lines[lines.length - 1].text += p.text;
+  }
+  return lines;
+}
+
+/** 単語ごとの時刻タグ(<00:12.50>)は画面に出さない */
+const stripWordTimes = (text: string) => text.replace(/<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g, "");
+
 const cache = new Map<string, Promise<AudioInfo>>();
 
 async function read(data: string): Promise<AudioInfo> {
@@ -27,9 +41,9 @@ async function read(data: string): Promise<AudioInfo> {
   const lyrics = (common.lyrics ?? []).map((l: any) => typeof l === "string" ? l : l.text || l.syncText?.map((s: any) => s.text).join("\n") || "");
   // 時刻付きの歌詞(LRC形式やID3の同期歌詞)。文字のある行を時刻順に並べる
   const synced = (common.lyrics ?? []).find((l: any) => l.syncText?.length && l.timeStampFormat !== 1) as any;
-  const lines = ((synced?.syncText ?? []) as { text: string; timestamp?: number }[])
+  const lines = joinWords((synced?.syncText ?? []) as { text: string; timestamp?: number }[])
     .filter((s) => Number.isFinite(s.timestamp) && s.text.trim())
-    .map((s): [number, string] => [s.timestamp! / 1000, repair(s.text.trim())])
+    .map((s): [number, string] => [s.timestamp! / 1000, repair(stripWordTimes(s.text).trim())])
     .sort((a, b) => a[0] - b[0]);
   return {
     lines,
@@ -38,7 +52,7 @@ async function read(data: string): Promise<AudioInfo> {
     album: repair(common.album ?? ""),
     composer: repair(common.composers?.join(", ") ?? ""),
     year: common.year ? String(common.year) : "",
-    lyrics: repair(lyrics.filter(Boolean).join("\n\n")),
+    lyrics: repair(stripWordTimes(lyrics.filter(Boolean).join("\n\n"))),
     picture: image,
     duration: format.duration ?? 0,
   };

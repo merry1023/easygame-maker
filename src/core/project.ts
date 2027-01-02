@@ -2,6 +2,7 @@ import type { SceneObject } from "./scene";
 import type { Variable } from "./variables";
 import { createObject } from "./scene";
 import type { LodSettings } from "./lod";
+import type { Engine } from "./physics";
 import type { InstancingSettings, QualitySettings } from "./perf";
 
 import type { ProjectFile } from "./files";
@@ -34,15 +35,17 @@ export interface Project {
   quality?: QualitySettings;
   updatedAt: number;
   memo?: string; // 制作メモ(ゲームには表示しない)
+  physics?: Engine; // 省略時は使わない(以前のプロジェクト)
   palette?: string[]; // 登録した色
+  commands?: string[]; // 登録した指令の名前
   stash?: SceneObject[]; // 一時退避スペース(ゲームには出さない)
 }
 
-export function createProject(name: string): Project {
+export function createProject(name: string, physics: Engine = "rapier"): Project {
   const level: Level = { id: crypto.randomUUID(), name: "レベル1", objects: [createObject("box")] };
   return {
     formatVersion: 1, id: crypto.randomUUID(), name, description: "",
-    screen: { width: 1280, height: 720 },
+    screen: { width: 1280, height: 720 }, physics,
     startLevelId: level.id, levels: [level], updatedAt: Date.now(),
   };
 }

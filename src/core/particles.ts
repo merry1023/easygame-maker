@@ -3,6 +3,7 @@ import type { KindValue } from "./objectkinds";
 import type { TemplateField } from "./templates";
 
 const num = (key: string, label: string, value: number, min = 0, max = 100000): TemplateField => ({ key, label, type: "number", default: value, min, max });
+const len = (...args: Parameters<typeof num>): TemplateField => ({ ...num(...args), length: true }) as TemplateField;
 const flag = (key: string, label: string, value: boolean): TemplateField => ({ key, label, type: "boolean", default: value });
 const color = (key: string, label: string, value: string): TemplateField => ({ key, label, type: "color", default: value });
 const choice = (key: string, label: string, value: string, options: Record<string, string>): TemplateField => ({ key, label, type: "choice", default: value, options });
@@ -17,7 +18,7 @@ export const PARTICLE_GROUPS: [string, TemplateField[]][] = [
     num("duration", "出し続ける秒数(0はずっと)", 0),
     num("maxCount", "同時に存在できる数", 500, 1, MAX_PARTICLES),
     choice("area", "出る場所の形", "point", { point: "1点", sphere: "球の中", box: "箱の中", circle: "円の上" }),
-    num("areaSize", "出る場所の大きさ(㍍)", 1),
+    len("areaSize", "出る場所の大きさ", 1),
     flag("local", "出た後もオブジェクトについてくる", false),
     flag("hidden", "ゲーム中は見えない", true),
   ]],
@@ -37,8 +38,8 @@ export const PARTICLE_GROUPS: [string, TemplateField[]][] = [
     choice("blend", "重ね方", "normal", { normal: "ふつう", add: "光る(加算)" }),
     num("lifetime", "粒が消えるまでの秒数", 2, 0.05, 600),
     num("lifeRandom", "秒数のばらつき(%)", 20, 0, 100),
-    num("sizeStart", "最初の大きさ(㍍)", 0.4, 0, 100),
-    num("sizeEnd", "最後の大きさ(㍍)", 0.8, 0, 100),
+    len("sizeStart", "最初の大きさ", 0.4, 0, 100),
+    len("sizeEnd", "最後の大きさ", 0.8, 0, 100),
     num("sizeRandom", "大きさのばらつき(%)", 20, 0, 100),
     color("colorStart", "最初の色", "#ffffff"),
     color("colorEnd", "最後の色", "#ffffff"),

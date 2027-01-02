@@ -1,4 +1,5 @@
 import { readBackup, removeProjectFolder, supported } from "../core/backup";
+import { ENGINES, type Engine } from "../core/physics";
 import { createProject, parseProject, type Project } from "../core/project";
 import { deleteProject, getProject, listProjects, saveProject } from "../core/storage";
 import { button, confirmDialog, dialog, h } from "./dom";
@@ -12,8 +13,9 @@ export async function renderHome(root: HTMLElement) {
 
   const create = async () => {
     const name = h("input", { required: true, value: "新しいゲーム", maxLength: 60 });
-    if (!(await dialog("新規プロジェクト", "作成", field("名前", name)))) return;
-    const p = createProject(name.value.trim() || "新しいゲーム");
+    const engine = h("select", {}, ...Object.entries(ENGINES).map(([value, label]) => h("option", { value }, label)));
+    if (!(await dialog("新規プロジェクト", "作成", field("名前", name), field("物理エンジン", engine)))) return;
+    const p = createProject(name.value.trim() || "新しいゲーム", engine.value as Engine);
     await saveProject(p);
     location.hash = `edit-${p.id}`;
   };

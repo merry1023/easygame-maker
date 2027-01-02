@@ -60,6 +60,7 @@ export interface SceneObject {
   locked?: boolean; // クラフトワーク(固定)
   memo?: string; // 制作メモ(ゲームには表示しない)
   camera?: CameraData;
+  physics?: import("./physics").PhysicsData;
   text?: TextData;
   data?: Record<string, KindValue>; // 増やした種類の設定
   faces?: Partial<Record<Face, string>>; // 面に表示する画像・動画の素材ID
