@@ -41,6 +41,8 @@ import { activeDocument, allDocuments, closeWindow, listenAll, openWindow } from
 import { structName } from "../core/struct";
 import { uiName } from "../core/ui";
 import { createUiView } from "./uiview";
+import { askObjroid, showObjroids } from "./objroids";
+import { createObjroid, instantiate, nextObjroidNo, objroidName } from "../core/objroid";
 import { colliderEditor, physicsSection } from "./physicspanel";
 import { workspaceItems, type Layout } from "./workspaces";
 import { mediaType, uniqueName, type ProjectFile } from "../core/files";
@@ -249,6 +251,16 @@ export function createEditor(project: Project) {
       for (let n = 2; used.has(c.name); n++) c.name = `${base} ${n}`;
       used.add(c.name);
     }
+    // 人造物体の複製は、新しい号にする
+    const numberedSoFar = [...objects];
+    for (const c of copies) {
+      if (c.objroid) {
+        const template = project.objroids?.find((t) => t.id === c.objroid!.template);
+        c.objroid = { ...c.objroid, no: nextObjroidNo(numberedSoFar, c.objroid.kind) };
+        if (template) c.name = objroidName(c.objroid.kind, c.objroid.no, template.name);
+      }
+      numberedSoFar.push(c);
+    }
     // 複製したカメラには新しい番号を付ける
     let no = nextCameraNo(objects);
     for (const c of copies) if (c.camera) c.camera.no = no++;
@@ -412,6 +424,31 @@ export function createEditor(project: Project) {
     }));
   };
 
+  const registerObjroid = async (root: SceneObject) => {
+    const answer = await askObjroid(root.name);
+    if (!answer) return;
+    const ids = withMaids(objects, [root.id]);
+    const made = createObjroid(answer.name, answer.kind, objects.filter((o) => ids.includes(o.id)), root.id);
+    const list = project.objroids ?? [];
+    const old = list.find((t) => t.name === answer.name);
+    if (old) made.id = old.id; // 置いたものとの対応を保つ
+    project.objroids = [...list.filter((t) => t !== old), made];
+    save();
+    report(`人造物体「${made.name}」を登録しました`);
+  };
+  const objroidList = () => showObjroids(project.objroids ?? [], (id) => {
+    const template = project.objroids!.find((t) => t.id === id)!;
+    const [root, ...maids] = instantiate(template, nextObjroidNo(objects, template.kind));
+    // 元と重ならないように少しずらす
+    root.position = [root.position[0] + 1, root.position[1], root.position[2]];
+    if (root.camera) root.camera.no = nextCameraNo(objects);
+    show();
+    commit([...objects, root, ...maids], [root.id]);
+  }, (id) => {
+    project.objroids = project.objroids!.filter((t) => t.id !== id);
+    save();
+  });
+
   const toggleMute = () => {
     const muted = !chosen().filter((o) => o.type === "sound").every((o) => o.muted);
     commit(objects.map((o) => (selected.includes(o.id) && o.type === "sound" ? { ...o, muted } : o)));
@@ -461,6 +498,7 @@ export function createEditor(project: Project) {
     if (list.length === 1 && list[0].master && canBeMaster(list[0])) items.push(["孕めオラァ！", () => breed(list[0])]);
     if (list.some((o) => o.master)) items.push(["解雇", dismiss]);
     items.push(["一時退避", stashSelected]);
+    if (list.length === 1) items.push(["人造物体として登録", () => void registerObjroid(list[0])]);
     // 画像・音(インポートしたファイル)は編集できない
     if (list.length === 1) items.push(["ポリゴン編集", editable(list[0]) && !list[0].locked ? () => { show(); viewport.startEdit(list[0].id); } : undefined]);
     const audio = list.filter((o) => o.type === "sound");
@@ -517,7 +555,9 @@ export function createEditor(project: Project) {
     save();
     render();
   };
-  const everything = () => project.levels.flatMap((l) => (l === level ? objects : l.objects.filter(isSceneObject)));
+  // 生成される人造物体の素材やスクリプトも、再生データに入れる
+  const everything = () => [...project.levels.flatMap((l) => (l === level ? objects : l.objects.filter(isSceneObject))),
+    ...(project.objroids ?? []).flatMap((t) => t.objects.filter(isSceneObject))];
   const compiled = async (list: ProjectFile[]) => {
     const attached = new Set([...(project.globalScripts ?? []), ...project.levels.flatMap((l) => l.scripts ?? []), ...everything().flatMap((o) => o.scripts ?? [])]);
     const needed = list.some((f) => f.kind === "bp" && attached.has(f.id));
@@ -580,7 +620,7 @@ export function createEditor(project: Project) {
     const first = (fromStart && project.levels.find((l) => l.id === project.startLevelId)) || level;
     const objectsOf = (l: typeof level) => (l === level ? objects : cleanMasters(l.objects.filter(isSceneObject)));
     stopPlay = play(win, structuredClone({ objects: objectsOf(first), files: list, levelId: first.id,
-      variables: project.variables,
+      variables: project.variables, objroids: project.objroids,
       levels: project.levels.map((l) => ({ id: l.id, name: l.name, variables: l.variables, scripts: l.scripts, ui: l.ui, objects: objectsOf(l) })), audioInfo: info,
       screen: project.screen, physics: project.physics, lod, instancing: project.instancing, quality: project.quality, ui: first.ui ?? [], globalUi: project.globalUi ?? [],
       levelScripts: first.scripts ?? [], lastOrder: project.lastOrder, globalScripts: project.globalScripts ?? [] }),
@@ -1078,6 +1118,7 @@ export function createEditor(project: Project) {
         structs: files.filter((x) => x.kind === "struct"),
         sounds: files.filter((x) => mediaType(x) === "audio").map((x) => x.name),
         media: files.filter((x) => mediaType(x) === "image" || mediaType(x) === "video").map((x) => x.name),
+        objroids: (project.objroids ?? []).map((t) => t.name),
         objects: [...new Set(objects.map((x) => x.name))],
         levels: project.levels.map((x) => x.name),
         commands: [...new Set([...(project.commands ?? []), ...commandUses(files).map((u) => u.name)])],
@@ -1361,7 +1402,7 @@ export function createEditor(project: Project) {
     ["ファイル", () => [[project.name], ["ホームへ戻る", () => { location.hash = ""; }]]],
     ["シーン", sceneItems],
     ["UIエディタ", () => (current ? (open.get(current) as { commands?: () => MenuItem[] } | undefined)?.commands?.() : undefined) ?? [["uiファイルを開くと使えます"]]],
-    ["編集", () => [["バックアップから復元", () => void restoreDialog(project.id).catch(() => report("復元できませんでした"))], ["検索・コマンド", search], ["アセットの確認(未使用・参照切れ)", inspectAssets], ["お気に入り", favorites], ["一時退避スペース", stashSpace], ["非表示をすべて解除", concealed.size ? revealAll : undefined], ["幻想殺し(イマジンブレイカー)", () => void imagineBreaker()], ["MANDAM", () => travel(false)], ["キング・クリムゾン", () => travel(true)], ["操作履歴", showHistory],
+    ["編集", () => [["バックアップから復元", () => void restoreDialog(project.id).catch(() => report("復元できませんでした"))], ["検索・コマンド", search], ["アセットの確認(未使用・参照切れ)", inspectAssets], ["お気に入り", favorites], ["一時退避スペース", stashSpace], ["人造物体の一覧", objroidList], ["非表示をすべて解除", concealed.size ? revealAll : undefined], ["幻想殺し(イマジンブレイカー)", () => void imagineBreaker()], ["MANDAM", () => travel(false)], ["キング・クリムゾン", () => travel(true)], ["操作履歴", showHistory],
       ["複製", selected.length && !viewport.editing ? duplicate : undefined], ["削除", selected.length && !viewport.editing ? remove : undefined]]],
     ["常識改変", () => [["常識改変を開く", async () => { if (await updateProjectSettings(project)) { document.title = project.name; save(); } }]]],
     ["UI", () => [["新しいUIファイル", () => { content.element.hidden = false; element.classList.remove("no-content"); content.createUi(); }]]],

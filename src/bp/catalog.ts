@@ -6,7 +6,7 @@ import { PHYSICS_BLOCKS } from "./physicsblocks";
 import type { ProjectFile } from "../core/files";
 import { parseStruct, structName } from "../core/struct";
 
-export interface Assets { structs: ProjectFile[]; sounds: string[]; media: string[]; objects: string[]; levels: string[]; commands: string[] }
+export interface Assets { structs: ProjectFile[]; sounds: string[]; media: string[]; objects: string[]; levels: string[]; commands: string[]; objroids: string[] }
 
 type State = Blockly.serialization.blocks.State;
 export type Entry =
@@ -187,6 +187,9 @@ export function catalog(ws: Blockly.WorkspaceSvg, assets: Assets): Entry[] {
     folder("生成",
       item("複製する", "egm_clone", { inputs: { T: me } }),
       item("複製したもの(値)", "egm_cloned", { inputs: { T: me } }),
+      folder("人造物体を生成", ...assets.objroids.flatMap((n) => [
+        item(`${n} を生成`, "egm_spawn", { inputs: { NAME: str(n), X: num(0), Y: num(1), Z: num(0) } }),
+        item(`生成した ${n}(値)`, "egm_spawned", { inputs: { NAME: str(n), X: num(0), Y: num(1), Z: num(0) } })])),
       item("基本図形を作る", "egm_create", { inputs: { X: num(0), Y: num(1), Z: num(0) } }),
       item("作った基本図形(値)", "egm_created", { inputs: { X: num(0), Y: num(1), Z: num(0) } }),
       item("削除する", "egm_destroy", { inputs: { T: me } })),

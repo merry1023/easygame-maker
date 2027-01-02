@@ -1,5 +1,5 @@
 // インスペクタの物理設定と、コライダー編集
-import { BODY_TYPES, COLLIDER_SHAPES, collidersOf, defaultPhysics, physicsOf, PRESETS, type Collider, type PhysicsData } from "../core/physics";
+import { BODY_TYPES, COLLIDER_SHAPES, collidersOf, defaultPhysics, FALLOFFS, physicsOf, PRESETS, type Collider, type PhysicsData } from "../core/physics";
 import type { SceneObject, Vec3 } from "../core/scene";
 import { button, h } from "./dom";
 
@@ -48,6 +48,8 @@ export function physicsSection(o: SceneObject, change: (physics?: PhysicsData) =
       button("コライダーを編集", editColliders)),
     magnet
       ? h("div", {}, row("ワッペン", choose(magnet.pole, [["N", "N極"], ["S", "S極"], ["", "外す"]], (v) => set({ magnet: v ? { ...magnet, pole: v as "N" | "S" } : undefined })), "同じ極は反発し、違う極は引き合います。"),
+        row("弱まり方", choose(magnet.falloff ?? "linear", Object.entries(FALLOFFS), (v) => set({ magnet: { ...magnet, falloff: v as keyof typeof FALLOFFS } })),
+          "相手のどちらかが本物風なら、本物風で計算します。"),
         row("磁力の強さ", number(magnet.strength, (v) => set({ magnet: { ...magnet, strength: Math.max(0, v) } }))),
         row("届く範囲(㍍⊃)", number(magnet.range, (v) => set({ magnet: { ...magnet, range: Math.max(0, v) } }))))
       : button("N・Sワッペンを付ける", () => set({ magnet: { pole: "N", strength: 10, range: 5 } })));

@@ -134,7 +134,9 @@ export function createPhysics(backend: Backend | undefined, sources: Map<Obj, Sc
       const ma = a.data.magnet!, mb = b.data.magnet!;
       const between = b.position.clone().sub(a.position), d = between.length(), range = Math.max(ma.range, mb.range);
       if (!d || d >= range) return;
-      const power = Math.sqrt(Math.max(0, ma.strength * mb.strength)) * (1 - d / range) * (ma.pole === mb.pole ? -1 : 1);
+      // 本物風は距離の2乗に反比例。くっついたときに飛ばないように、近さには下限を付ける
+      const shape = ma.falloff === "real" || mb.falloff === "real" ? 1 / Math.max(d, 0.5) ** 2 : 1 - d / range;
+      const power = Math.sqrt(Math.max(0, ma.strength * mb.strength)) * shape * (ma.pole === mb.pole ? -1 : 1);
       const impulse = between.multiplyScalar((power * STEP) / d);
       if (a.data.type === "dynamic") backend!.impulse(a.id, impulse.toArray());
       if (b.data.type === "dynamic") backend!.impulse(b.id, impulse.clone().negate().toArray());
@@ -233,8 +235,9 @@ export function createPhysics(backend: Backend | undefined, sources: Map<Obj, Sc
     setShape: (obj: Obj, shape: PhysicsData["shape"]) => change(obj, { shape }),
     setGroup: (obj: Obj, group: number, ignore = "") => change(obj, { group: Math.min(16, Math.max(1, Math.round(Number(group) || 1))), ignore: String(ignore) }),
     setCCD: (obj: Obj, on: boolean) => change(obj, { ccd: !!on }),
-    setMagnet(obj: Obj, pole: string, strength = 10, range = 5) {
-      change(obj, { magnet: pole === "N" || pole === "S" ? { pole, strength: Number(strength) || 0, range: Number(range) || 0 } : undefined });
+    /** falloff: "linear"(距離に比例)か "real"(距離の2乗に反比例) */
+    setMagnet(obj: Obj, pole: string, strength = 10, range = 5, falloff = "linear") {
+      change(obj, { magnet: pole === "N" || pole === "S" ? { pole, strength: Number(strength) || 0, range: Number(range) || 0, falloff: falloff === "real" ? "real" : "linear" } : undefined });
     },
     contacts: (obj: Obj) => { source(obj); return [...(touching.get(obj)?.keys() ?? [])]; },
     isTouching: (obj: Obj, other?: Obj) => (other ? !!touching.get(obj)?.has(other) : !!touching.get(obj)?.size),

@@ -8,6 +8,7 @@ interface Def { label: string; call: string; args: Arg[]; output?: boolean }
 const TYPES: [string, string][] = [["動く", "dynamic"], ["動かない", "static"], ["スクリプトで動かす", "kinematic"]];
 const SHAPES: [string, string][] = [["自動", "auto"], ["箱", "box"], ["球", "sphere"], ["円柱", "cylinder"]];
 const JOINTS: [string, string][] = [["固定", "fixed"], ["ヒンジ", "hinge"], ["スムースオペレーターズ(スライダー)", "slider"], ["距離", "distance"]];
+const FALLOFFS: [string, string][] = [["なめらか", "linear"], ["本物風", "real"]];
 const POLES: [string, string][] = [["N極", "N"], ["S極", "S"], ["なし", ""]];
 
 /** labelの%1…はargsの順。vecは数値3つになる */
@@ -35,7 +36,7 @@ export const PHYSICS_BLOCKS: Record<string, Def> = {
   shape: { label: "%1 の当たり判定の形を %2 にする", call: "setShape", args: ["obj", SHAPES] },
   group: { label: "%1 の衝突グループを %2 にする", call: "setGroup", args: ["obj", "num"] },
   ccd: { label: "%1 のすり抜け対策(CCD) %2", call: "setCCD", args: ["obj", "bool"] },
-  magnet: { label: "%1 に %2 のワッペン 強さ %3 範囲 %4", call: "setMagnet", args: ["obj", POLES, "num", "num"] },
+  magnet: { label: "%1 に %2 のワッペン 強さ %3 範囲 %4 弱まり方 %5", call: "setMagnet", args: ["obj", POLES, "num", "num", FALLOFFS] },
   touching: { label: "%1 と %2 が接触している", call: "isTouching", args: ["obj", "other"], output: true },
   colliding: { label: "%1 が何かに当たっている", call: "isTouching", args: ["obj"], output: true },
   contacts: { label: "%1 の衝突相手の一覧", call: "contacts", args: ["obj"], output: true },

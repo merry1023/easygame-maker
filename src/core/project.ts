@@ -35,6 +35,7 @@ export interface Project {
   quality?: QualitySettings;
   updatedAt: number;
   memo?: string; // 制作メモ(ゲームには表示しない)
+  objroids?: import("./objroid").Objroid[]; // 人造物体
   physics?: Engine; // 省略時は使わない(以前のプロジェクト)
   palette?: string[]; // 登録した色
   commands?: string[]; // 登録した指令の名前

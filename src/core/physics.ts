@@ -5,8 +5,22 @@ export const ENGINES = { rapier: "Rapier(高性能・高機能)", cannon: "Canno
 export type Engine = keyof typeof ENGINES;
 export const BODY_TYPES = { dynamic: "動く(Dynamic)", static: "動かない(Static)", kinematic: "スクリプトで動かす(Kinematic)" } as const;
 export const COLLIDER_SHAPES = { box: "箱", sphere: "球", cylinder: "円柱" } as const;
+export const FALLOFFS = { linear: "なめらか(距離に比例して弱まる)", real: "本物風(近いほど急に強い)" } as const;
 export interface Collider { shape: keyof typeof COLLIDER_SHAPES; position: Vec3; size: Vec3 } // オブジェクト内の座標
 
+/** 選ぶときに出す説明 */
+export const ENGINE_NOTES: Record<Engine, string[]> = {
+  rapier: ["Rust製をWebAssemblyで動かすエンジン。物体が多い場面や、速い物体に向いています。",
+    "使える: すり抜け対策(CCD)、固定・ヒンジ・スライダー・距離のジョイント、ヒンジとスライダーの可動範囲。",
+    "注意: 本体が約4.3MB(圧縮して約1.7MB)あり、最初の読み込みが少し重くなります。距離ジョイントは「最大の長さ」(近づくのは自由)です。",
+    "おすすめ: 車両、仕掛け、たくさん積むゲーム。迷ったらこちら。"],
+  cannon: ["JavaScriptだけで書かれた小さなエンジン(約90KB)。読み込みが速いです。",
+    "使える: 固定・ヒンジ・距離のジョイント(距離は一定に保ちます)。",
+    "使えない: すり抜け対策(CCD)、スライダージョイント、ジョイントの可動範囲。",
+    "注意: 速い物体や、たくさん積み重ねた物は不安定になりやすい傾向があります。円柱は多角形で近似します。",
+    "おすすめ: 玉転がしや簡単な落下など、小さなゲーム。"],
+  none: ["物理演算をしません。読み込みは最も軽くなります。", "game.physicsと物理ブロックは使えません。物体はスクリプトで動かします。"],
+};
 export interface PhysicsData {
   type: keyof typeof BODY_TYPES;
   mass: number; staticFriction: number; dynamicFriction: number; restitution: number;
@@ -15,7 +29,7 @@ export interface PhysicsData {
   group: number; ignore: string; // 衝突グループ(1〜16)と、当たらないグループ("2,3")
   shape: "auto" | Collider["shape"] | "custom";
   colliders?: Collider[];
-  magnet?: { pole: "N" | "S"; strength: number; range: number };
+  magnet?: { pole: "N" | "S"; strength: number; range: number; falloff?: keyof typeof FALLOFFS };
 }
 
 export const defaultPhysics = (): PhysicsData => ({
