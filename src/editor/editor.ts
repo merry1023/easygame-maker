@@ -543,7 +543,7 @@ export function createEditor(project: Project) {
       const sound = list.filter((f) => mediaType(f) === "audio" && f.data);
       if (scripted && sound.length) {
         const { audioInfo } = await import("./audiometa");
-        for (const f of sound) await audioInfo(f.data!).then((x) => (info[f.id] = x), () => {});
+        for (const f of sound) await audioInfo(f.data!, files.find((x) => x.id === f.lrc)?.data).then((x) => (info[f.id] = x), () => {});
       }
       // LODを使うモデルだけ、軽い版を用意する。作れないモデルは元のまま再生する
       const wanted = new Set(everything().flatMap((o) => (o.type === "model" && o.lod !== false ? [o.asset] : [])));
@@ -1076,6 +1076,7 @@ export function createEditor(project: Project) {
   const inspectAssets = () => { level.objects = objects; showAssetCheck(assets); };
   const content = createContent({
     files: () => files, usage,
+    relinked: (f) => void (open.has(f.id) && close(f.id, true).then(() => openFile(f))),
     inspect: (f) => { level.objects = objects; showUsage(f, assets); },
     save: () => { save(); renderTabs(); render(); },
     travel: (redo) => travel(redo),
@@ -1111,6 +1112,7 @@ export function createEditor(project: Project) {
         : media === "text" ? createTextView(f, changed)
         : media === "model" ? modelView(f)
         : media ? createPreview(f, media, {
+        lrc: () => files.find((x) => x.id === f.lrc)?.data,
         overwrite: (data) => { f.data = data; save(); content.render(); },
         copy: (data, name) => {
           const copy = { ...f, id: crypto.randomUUID(), name: uniqueName(files, name, f.parent), data };

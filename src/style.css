@@ -321,3 +321,7 @@ body.allow-select .editor, body.allow-select .editor * { user-select:text !impor
   .lyrics-panel, .lyrics-panel.shut { flex:none; width:auto; height:320px; border-left:0; border-top:1px solid var(--line); }
   .lyrics-panel.shut { height:auto; }
 }
+/* 動画の「…」ボタン */
+.video-frame { position:relative; flex:1; min-height:0; width:100%; display:flex; }
+.video-more { position:absolute; top:6px; right:6px; z-index:1; background:#000a; color:#fff; border-color:#fff6; font-weight:bold; }
+.layout-row { display:flex; gap:6px; align-items:center; margin-bottom:6px; } .layout-row span { flex:1; overflow-wrap:anywhere; }
