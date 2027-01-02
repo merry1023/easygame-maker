@@ -190,3 +190,4 @@
 
 - ✅ パネル配置の保存と呼び出し、BPでオブジェクト名・レベル名を候補から選ぶ、複数選択の色の一括変更、エラーの直し方ヒント
 - テンプレート(オブジェクト系.md): 種類と設定は `core/templates.ts`、動きは `runtime/templates.ts`。見た目とは分けて `SceneObject.template` に1つだけ付ける。当たり判定は軸に平行な四角い範囲。設定の初期値は仮
+- パーティクル源: 設定は `core/particles.ts`、計算と描画は `runtime/particles.ts`(点の集まり)、専用タブは `editor/particleview.ts`

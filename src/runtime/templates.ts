@@ -4,6 +4,7 @@ import { parseValue } from "../core/objectkinds";
 import { templateOf } from "../core/templates";
 import type { SceneObject } from "../core/scene";
 import { applyLight } from "./lights";
+import { createParticles, type Particles } from "./particles";
 
 export interface TemplateHost {
   sources: Map<THREE.Object3D, SceneObject>;
@@ -14,6 +15,9 @@ export interface TemplateHost {
   /** クリックした位置にあるか */
   clicked(obj: THREE.Object3D): boolean;
   error(text: string): void;
+  scene: THREE.Scene;
+  /** 画像の名前から中身を探す */
+  image(name: string): string | undefined;
 }
 
 interface State {
@@ -31,6 +35,8 @@ interface State {
   made: number;
   hp?: number;
   ghost?: boolean;
+  /** パーティクルを出しているか。未指定は「最初から出す」の設定に従う */
+  playing?: boolean;
 }
 
 type Callback = (other?: THREE.Object3D) => unknown;
@@ -80,6 +86,33 @@ export function createTemplates(host: TemplateHost) {
     walk(mesh);
   };
 
+  const systems = new Map<THREE.Object3D, Particles>();
+  const systemOf = (mesh: THREE.Object3D) => {
+    let system = systems.get(mesh);
+    if (!system) {
+      systems.set(mesh, system = createParticles(host.image));
+      host.scene.add(system.points);
+    }
+    return system;
+  };
+  const particleState = (obj: THREE.Object3D) => {
+    if (required(obj).type !== "particle") throw new Error(`「${obj.name}」はパーティクル源ではありません`);
+    return stateOf(obj);
+  };
+  const updateParticles = (dt: number) => {
+    for (const [mesh, system] of systems) {
+      if (host.sources.get(mesh)?.template?.type === "particle") continue;
+      system.dispose(); // 消されたオブジェクトの分
+      systems.delete(mesh);
+    }
+    for (const [mesh, o] of host.sources) {
+      if (o.template?.type !== "particle") continue;
+      const d = o.template.data, playing = stateOf(mesh).playing ?? !!d.autoPlay;
+      mesh.updateWorldMatrix(true, false);
+      systemOf(mesh).update(dt, d, mesh.matrixWorld, playing && !!d.enabled && shown(mesh));
+    }
+  };
+
   const hurt = (obj: THREE.Object3D, amount: number, other?: THREE.Object3D) => {
     const t = required(obj);
     if (t.type !== "breakable" || !t.data.enabled || !obj.visible) return;
@@ -113,6 +146,15 @@ export function createTemplates(host: TemplateHost) {
     open(obj: THREE.Object3D) { required(obj); stateOf(obj).wanted = true; },
     close(obj: THREE.Object3D) { required(obj); stateOf(obj).wanted = false; },
     damage: (obj: THREE.Object3D, amount: unknown = 1) => hurt(obj, Number(amount) || 0),
+    /** パーティクルを出し始める。出し終わったものは、もう一度最初から */
+    play(obj: THREE.Object3D) {
+      const s = particleState(obj), system = systemOf(obj);
+      if (Number(required(obj).data.duration)) system.restart();
+      s.playing = true;
+    },
+    stop(obj: THREE.Object3D) { particleState(obj).playing = false; },
+    /** 一度に n 個出す */
+    emit(obj: THREE.Object3D, n: unknown = 10) { particleState(obj); systemOf(obj).emit(Number(n) || 0); },
   };
 
   /** 相手が触れ始めたら enter、離れたら exit */
@@ -241,6 +283,7 @@ export function createTemplates(host: TemplateHost) {
     update(dt: number) {
       const remove = new Set<THREE.Object3D>(); // 当たった相手の判定が済んでから消す
       for (const [mesh, o] of [...host.sources]) if (o.template && host.sources.has(mesh)) step(mesh, o, dt, remove);
+      updateParticles(dt);
       for (const mesh of remove) {
         if (copied.has(mesh)) host.destroy(mesh);
         else { mesh.visible = false; stateOf(mesh).gone = 0; }
@@ -249,7 +292,7 @@ export function createTemplates(host: TemplateHost) {
     /** 描く前に呼ぶ(まとめ描きの後) */
     draw() {
       for (const [mesh, o] of host.sources) {
-        const hidden = o.template?.type === "trigger" && !!o.template.data.hidden;
+        const hidden = !!o.template?.data.hidden;
         if (hidden) ghost(mesh, true);
         else if (stateOf(mesh).ghost) ghost(mesh, false);
         if (o.template) stateOf(mesh).ghost = hidden;

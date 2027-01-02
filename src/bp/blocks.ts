@@ -76,6 +76,8 @@ Blockly.common.defineBlocksWithJsonArray([
   { type: "egm_template_door", message0: "ドア %1 を %2", args0: [target, dropdown("DO", [["開く", "open"], ["閉じる", "close"]])], colour: 120, ...statement },
   { type: "egm_template_damage", message0: "%1 に %2 のダメージ", args0: [target, value("N", "Number")], colour: 120, ...statement },
   { type: "egm_template_set", message0: "%1 の %2 を %3 にする", args0: [target, dropdown("KEY", TEMPLATE_PROPS), value("VALUE")], colour: 120, ...statement },
+  { type: "egm_particle_play", message0: "パーティクル %1 を %2", args0: [target, dropdown("DO", [["出し始める", "play"], ["止める", "stop"]])], colour: 120, ...statement },
+  { type: "egm_particle_emit", message0: "パーティクル %1 から %2 個出す", args0: [target, value("N", "Number")], colour: 120, ...statement },
   { type: "egm_template_get", message0: "%1 の %2", args0: [target, dropdown("KEY", TEMPLATE_PROPS)], output: null, colour: 120, inputsInline: true },
   { type: "egm_alert", message0: "アラート %1 を表示して閉じるまで待つ", args0: [value("TEXT")], colour: 45, ...statement },
   { type: "egm_notify", message0: "通知 %1 を送る", args0: [value("TEXT")], colour: 45, ...statement },
@@ -147,6 +149,8 @@ gen.forBlock["egm_scenario"] = (b) => `await game.scenario.play(${name(b)});\nlo
 gen.forBlock["egm_template_on"] = (b) => `game.template.on(${arg(b, "T", "obj")}, ${field(b, "EVENT")}, ${later(b)});\n`;
 gen.forBlock["egm_template_door"] = (b) => `game.template.${b.getFieldValue("DO")}(${arg(b, "T", "obj")});\n`;
 gen.forBlock["egm_template_damage"] = (b) => `game.template.damage(${arg(b, "T", "obj")}, ${arg(b, "N", "1")});\n`;
+gen.forBlock["egm_particle_play"] = (b) => `game.template.${b.getFieldValue("DO")}(${arg(b, "T", "obj")});\n`;
+gen.forBlock["egm_particle_emit"] = (b) => `game.template.emit(${arg(b, "T", "obj")}, ${arg(b, "N", "10")});\n`;
 gen.forBlock["egm_template_set"] = (b) => `game.template.set(${arg(b, "T", "obj")}, ${field(b, "KEY")}, ${arg(b, "VALUE", "''")});\n`;
 gen.forBlock["egm_template_get"] = (b) => [`game.template.get(${arg(b, "T", "obj")}, ${field(b, "KEY")})`, Order.FUNCTION_CALL];
 gen.forBlock["egm_alert"] = (b) => `await game.alert(${arg(b, "TEXT", "''")});\nloops = 0;\n`;

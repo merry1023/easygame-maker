@@ -162,6 +162,8 @@ export function catalog(ws: Blockly.WorkspaceSvg, assets: Assets): Entry[] {
       item("出来事が起きたら", "egm_template_on", { inputs: { T: me } }),
       item("ドアを開く・閉じる", "egm_template_door", { inputs: { T: me } }),
       item("ダメージを与える", "egm_template_damage", { inputs: { T: me, N: num(1) } }),
+      item("パーティクルを出し始める・止める", "egm_particle_play", { inputs: { T: me } }),
+      item("パーティクルを指定の数だけ出す", "egm_particle_emit", { inputs: { T: me, N: num(30) } }),
       item("設定を変える", "egm_template_set", { inputs: { T: me, VALUE: num(1) } }),
       item("設定を調べる", "egm_template_get", { inputs: { T: me } })),
     item("コメント(メモ書き)", "egm_comment"),

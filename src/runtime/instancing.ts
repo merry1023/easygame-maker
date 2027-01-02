@@ -44,7 +44,7 @@ export function createInstancing(scene: THREE.Scene) {
       if (enabled) {
         scene.updateMatrixWorld();
         objects.forEach((o, object) => {
-          if (o.instancing === false || o.template?.type === "trigger" || !visible(object)) return;
+          if (o.instancing === false || o.template?.data.hidden || !visible(object)) return;
           const mesh = object as Mesh;
           if (isShape(o.type) && !o.geometry) {
             const m = mesh.material;

@@ -184,6 +184,8 @@ async function run(data: GameData) {
       return ray.intersectObject(obj, true).length > 0;
     },
     error: (text) => send("error", text),
+    scene,
+    image: (name) => data.files.find((f) => f.name === name && f.data?.startsWith("data:image/"))?.data,
   });
 
   // 再生中の生成と削除。増えすぎて固まらないように上限を付ける

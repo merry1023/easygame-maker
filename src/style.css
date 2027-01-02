@@ -298,3 +298,13 @@ body.allow-select .editor, body.allow-select .editor * { user-select:text !impor
 .sef-drawer-body > .content { flex:1; min-height:0; }
 .editor button.sef-item { display:block; width:100%; text-align:left; margin-bottom:4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .editor button.sef-item.unsupported { opacity:.45; }
+.particle { display:flex; flex-direction:row; min-height:0; height:100%; overflow:hidden; }
+.particle[hidden] { display:none; }
+.particle-main { flex:1; min-width:0; display:flex; flex-direction:column; }
+.particle-stage { position:relative; flex:1; min-height:0; }
+.particle-stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.particle-form { width:280px; flex:none; overflow:auto; padding:8px 10px; border-left:1px solid var(--line); }
+.particle-form label { display:flex; flex-direction:column; gap:2px; margin-bottom:6px; }
+.particle-form label.check { flex-direction:row; align-items:center; gap:6px; }
+.particle-form label.check input { width:auto; }
+.particle-form h3 { margin:12px 0 6px; }

@@ -14,6 +14,7 @@ import { showFavorites } from "./favorites";
 import { createCamera, createObject, createText, createKindObject, nextCameraNo, isSceneObject, isShape, SHAPES, type SceneObject, type Shape, type Vec3 } from "../core/scene";
 import { ancestors, canBeMaster, cleanMasters, generation, setMaster, withMaids } from "../core/hierarchy";
 import { faceFields, textFields, kindFields, dataFields } from "./fields";
+import { createParticleView } from "./particleview";
 import { showAssetCheck, showUsage, type AssetContext } from "./assets";
 import { applySettings } from "./pastesettings";
 import { references, replaceAsset } from "../core/refs";
@@ -855,7 +856,8 @@ export function createEditor(project: Project) {
     select.onchange = () => patch(o.id, { template: select.value ? createTemplate(select.value) : undefined });
     const template = templateOf(o.template?.type);
     return h("fieldset", { className: "template" }, h("legend", {}, "テンプレート"), h("label", {}, "機能", select),
-      ...(template ? dataFields(template.fields, o.template!.data, (data) => patch(o.id, { template: { type: o.template!.type, data } }), render) : []));
+      ...(template ? dataFields(template.editor ? template.fields.slice(0, 1) : template.fields, o.template!.data, (data) => patch(o.id, { template: { type: o.template!.type, data } }), render) : []),
+      ...(template?.editor ? [button("パーティクルを編集", () => openParticle(o.id), "primary")] : []));
   }
 
   const outliner = createOutliner({
@@ -922,6 +924,7 @@ export function createEditor(project: Project) {
     applyOverlay();
     renderToolbar();
     renderInspector();
+    syncParticles();
   }
 
   // タブ: シーンと開いているファイル(コード・素材)
@@ -931,7 +934,7 @@ export function createEditor(project: Project) {
   const main = h("section");
   let workspace: ReturnType<typeof createScenarioWorkspace> | undefined;
   main.dataset.title = "3Dビュー";
-  interface View { panels?: { list: HTMLElement; props: HTMLElement }; element: HTMLElement; focus(): void; destroy(): void; hide?(): void; show?(): void; reveal?(place: { line?: number; block?: string }): void; unsaved?(): boolean }
+  interface View { panels?: { list: HTMLElement; props: HTMLElement }; element: HTMLElement; focus(): void; destroy(): void; hide?(): void; show?(): void; reveal?(place: { line?: number; block?: string }): void; unsaved?(): boolean; update?(): void }
   const open = new Map<string, View>();
   let current: string | undefined;
   const show = (id?: string) => {
@@ -967,6 +970,31 @@ export function createEditor(project: Project) {
     open.delete(id);
     show(current === id ? undefined : current);
   };
+  const PARTICLE = "particle:";
+  const particleOf = (tab: string) => objects.find((o) => o.id === tab.slice(PARTICLE.length) && o.template?.type === "particle");
+  const tabName = (id: string) => (id.startsWith(PARTICLE) ? `${particleOf(id)?.name ?? ""} (パーティクル)` : files.find((f) => f.id === id)!.name);
+  const openParticle = (objectId: string) => {
+    const id = PARTICLE + objectId;
+    if (!open.has(id)) {
+      const view = createParticleView({ object: () => particleOf(id), files: () => files, change: (template) => patch(objectId, { template }) });
+      open.set(id, view);
+      codePane.append(view.element);
+    }
+    show(id);
+  };
+  /** オブジェクトが消えたタブは閉じ、残りは最新の設定にする */
+  const syncParticles = () => {
+    let closed = false;
+    for (const [id, view] of open) {
+      if (!id.startsWith(PARTICLE)) continue;
+      if (particleOf(id)) { view.update?.(); continue; }
+      view.destroy();
+      open.delete(id);
+      closed = true;
+    }
+    if (closed) show(current && open.has(current) ? current : undefined);
+    else if ([...open.keys()].some((id) => id.startsWith(PARTICLE))) renderTabs(); // 名前の変更
+  };
   function renderTabs() {
     const tab = (label: string, id?: string) => {
       const b = button(label, () => show(id));
@@ -976,7 +1004,7 @@ export function createEditor(project: Project) {
     tabs.replaceChildren(tab("シーン"), ...[...open.keys()].map((id) => {
       const x = button("✕", () => void close(id));
       x.ariaLabel = "タブを閉じる";
-      return h("span", {}, tab(files.find((f) => f.id === id)!.name, id), x);
+      return h("span", {}, tab(tabName(id), id), x);
     }));
   }
   /** 手動コンパイル。同じフォルダの「名前.js」に書き出す */
@@ -1073,7 +1101,7 @@ export function createEditor(project: Project) {
     place: (f: ProjectFile) => void place(f.id),
     removed: () => {
       // 1つずつ閉じると、残りの消えたタブを描こうとして失敗するので、まとめて外す
-      const gone = [...open.keys()].filter((id) => !files.some((f) => f.id === id));
+      const gone = [...open.keys()].filter((id) => !id.startsWith(PARTICLE) && !files.some((f) => f.id === id));
       for (const id of gone) {
         open.get(id)!.destroy();
         open.delete(id);
