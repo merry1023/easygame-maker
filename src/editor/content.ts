@@ -1,6 +1,8 @@
+import { byGenre, createItemMenu } from "./addgenres";
 import { shortcutOf } from "./shortcuts";
 import { createLogView } from "./logview";
-import { mediaType, newScript, uniqueName, type ProjectFile } from "../core/files";
+import { mediaType, mimeOf, newScript, uniqueName, type ProjectFile } from "../core/files";
+import { unzip } from "../core/unzip";
 import { button, confirmDialog, dialog, h } from "./dom";
 import { listenAll } from "./windows";
 
@@ -14,13 +16,25 @@ interface Options {
   removed(): void;
   place(file: ProjectFile): void;
   inspect(file: ProjectFile): void;
+  /** 紐づけが変わったので、開いているプレビューを作り直す */
+  relinked(file: ProjectFile): void;
 }
 
 export const FILE_DRAG = "application/x-egm-file";
 const MAX_IMPORT = 50 * 1024 * 1024;
 const ICONS = { image: "🖼️", audio: "🎵", video: "🎬", model: "🧊", text: "📄" };
+const isZip = (f: ProjectFile) => f.kind === "asset" && /\.zip$/i.test(f.name);
+const isLrc = (f: ProjectFile) => f.kind === "asset" && /\.lrc$/i.test(f.name);
+const scriptKind = (name: string) => (["js", "bp", "struct", "ui", "sef"] as const).find((k) => name.endsWith(`.${k}`));
+const readDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(r.result as string);
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(blob);
+});
 const icon = (f: ProjectFile) => {
-  if (f.kind !== "asset") return f.kind === "folder" ? "📁" : f.kind === "bp" ? "🧩" : f.kind === "struct" ? "🧱" : f.kind === "ui" ? "🪟" : f.kind === "sef" ? "🎬" : "📜";
+  if (isZip(f)) return "🗜️";
+  if (f.kind !== "asset") return f.kind === "folder" ? "📁" : f.kind === "bp" ? "🧩" : f.kind === "struct" ? "🧱" : f.kind === "ui" ? "🪟" : f.kind === "sef" ? "📖" : "📜";
   const media = mediaType(f);
   return media ? ICONS[media] : "📄";
 };
@@ -64,13 +78,8 @@ export function createContent(o: Options) {
     for (const file of list) {
       if (file.size > MAX_IMPORT) { skipped.push(file.name); continue; }
       try {
-        const script = file.name.endsWith(".js") ? "js" : file.name.endsWith(".bp") ? "bp" : file.name.endsWith(".struct") ? "struct" : file.name.endsWith(".ui") ? "ui" : file.name.endsWith(".sef") ? "sef" : undefined;
-        const body = script ? { code: await file.text() } : { data: await new Promise<string>((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve(r.result as string);
-          r.onerror = () => reject(r.error);
-          r.readAsDataURL(file);
-        }) };
+        const script = scriptKind(file.name);
+        const body = script ? { code: await file.text() } : { data: await readDataUrl(file) };
         o.files().push({ id: crypto.randomUUID(), name: uniqueName(o.files(), file.name, target), kind: script ?? "asset", parent: target, ...body });
       } catch { skipped.push(file.name); }
     }
@@ -104,6 +113,66 @@ export function createContent(o: Options) {
     render();
   };
 
+  /** zipをその場で展開する。中身が1つのフォルダだけなら、それをそのまま使う */
+  const extract = async (f: ProjectFile) => {
+    const remove = h("select", {}, h("option", { value: "" }, "残す"), h("option", { value: "1" }, "削除する"));
+    if (!(await dialog(`「${f.name}」を展開`, "展開", h("label", {}, "元のzipファイル", remove)))) return;
+    try {
+      const entries = await unzip(new Uint8Array(await (await fetch(f.data!)).arrayBuffer()));
+      if (!entries.length) throw new Error("zipの中にファイルがありません");
+      const single = entries.every((x) => x.path.length > 1 && x.path[0] === entries[0].path[0]);
+      const added: ProjectFile[] = [];
+      const all = () => [...o.files(), ...added];
+      const dirs = new Map<string, string>(); // zip内のパス → フォルダのID
+      const dir = (key: string, name: string, parent?: string) => {
+        let id = dirs.get(key);
+        if (!id) {
+          id = crypto.randomUUID();
+          added.push({ id, name: uniqueName(all(), name, parent), kind: "folder", parent });
+          dirs.set(key, id);
+        }
+        return id;
+      };
+      const root = single ? f.parent : dir("", f.name.replace(/\.zip$/i, ""), f.parent);
+      for (const { path, data } of entries) {
+        let parent = root;
+        for (let i = 0; i < path.length - 1; i++) parent = dir(path.slice(0, i + 1).join("/"), path[i], parent);
+        const name = path.at(-1)!, script = scriptKind(name);
+        const body = script ? { code: new TextDecoder().decode(data) } : { data: await readDataUrl(new Blob([data], { type: mimeOf(name) })) };
+        added.push({ id: crypto.randomUUID(), name: uniqueName(all(), name, parent), kind: script ?? "asset", parent, ...body });
+      }
+      // 全部読めてから反映する(途中で失敗しても半端に残らない)
+      o.files().push(...added);
+      if (remove.value) o.files().splice(o.files().indexOf(f), 1);
+      picked.clear();
+      changed();
+    } catch (error) {
+      alert(`展開できませんでした: ${error instanceof Error ? error.message : error}`);
+    }
+  };
+
+  /** 音声ファイルと歌詞(.lrc)を紐づける */
+  const linkLyrics = async (f: ProjectFile) => {
+    const stem = (name: string) => name.replace(/\.\w+$/, "");
+    const select = h("select", {}, h("option", { value: "" }, "紐づけない"),
+      ...o.files().filter(isLrc).map((x) => h("option", { value: x.id }, x.name)));
+    // 今の紐づけ。なければ同じ名前の.lrcを選んでおく
+    select.value = f.lrc ?? o.files().find((x) => isLrc(x) && stem(x.name) === stem(f.name))?.id ?? "";
+    if (select.selectedIndex < 0) select.value = "";
+    const pick = h("input", { type: "file", accept: ".lrc" });
+    if (!(await dialog(`「${f.name}」の歌詞`, "決定", h("label", {}, "プロジェクト内の.lrc", select),
+      h("label", {}, "または端末から読み込む", pick)))) return;
+    const file = pick.files?.[0];
+    if (file) {
+      if (!/\.lrc$/i.test(file.name) || file.size > MAX_IMPORT) return alert(".lrcファイルを選んでください");
+      const added: ProjectFile = { id: crypto.randomUUID(), name: uniqueName(o.files(), file.name, f.parent), kind: "asset", parent: f.parent, data: await readDataUrl(file) };
+      o.files().push(added);
+      f.lrc = added.id;
+    } else f.lrc = select.value || undefined;
+    changed();
+    o.relinked(f);
+  };
+
   const showMenu = (e: MouseEvent, items: [string, () => void][]) => {
     e.preventDefault();
     e.stopPropagation();
@@ -113,7 +182,18 @@ export function createContent(o: Options) {
     menu.style.left = `${Math.min(e.clientX, win.innerWidth - 170)}px`;
     menu.style.top = `${Math.min(e.clientY, win.innerHeight - menu.offsetHeight - 8)}px`;
   };
-  const newItems: [string, () => void][] = [["インポート", () => picker.click()], ["新しいjsファイル", () => create("js")], ["新しいbpファイル", () => create("bp")], ["新しい構造体ファイル", () => create("struct")], ["新しいUIファイル", () => create("ui")], ["新しいシナリオファイル(.sef)", () => create("sef")], ["新しいフォルダ", () => create("folder")]];
+  const newMenu = createItemMenu("追加するもの", () => byGenre([
+    ["取り込み", ["import"]], ["スクリプト", ["js", "bp"]], ["画面・物語", ["ui", "sef"]], ["データ", ["struct"]], ["整理", ["folder"]],
+  ], [
+    { key: "import", label: "インポート", run: () => picker.click() },
+    { key: "js", label: "新しいjsファイル", run: () => create("js") },
+    { key: "bp", label: "新しいbpファイル", run: () => create("bp") },
+    { key: "struct", label: "新しい構造体ファイル", run: () => create("struct") },
+    { key: "ui", label: "新しいUIファイル", run: () => create("ui") },
+    { key: "sef", label: "新しいシナリオファイル(.sef)", run: () => create("sef") },
+    { key: "folder", label: "新しいフォルダ", run: () => create("folder") },
+  ]));
+  const openNew = (e: MouseEvent) => { e.preventDefault(); newMenu.open(e.clientX, e.clientY); };
 
   const dropInto = (el: HTMLElement, parent?: string) => {
     el.ondragover = (e) => e.dataTransfer?.types.includes(FILE_DRAG) && e.preventDefault();
@@ -174,7 +254,7 @@ export function createContent(o: Options) {
     const shown = files.filter((f) => (q ? f.name.toLowerCase().includes(q) : f.parent === folder))
       .sort((a, b) => Number(b.kind === "folder") - Number(a.kind === "folder") || a.name.localeCompare(b.name, "ja"));
     grid.replaceChildren(...shown.map((f) => {
-      const open = () => (f.kind === "folder" ? go(f.id) : o.open(f));
+      const open = () => (f.kind === "folder" ? go(f.id) : isZip(f) ? void extract(f) : o.open(f));
       const b = button("", () => {});
       b.dataset.id = f.id;
       b.onclick = (e) => pick(f.id, e);
@@ -191,7 +271,8 @@ export function createContent(o: Options) {
           const liked = many.every((x) => x.favorite);
           return showMenu(e, [[liked ? "お気に入りから外す" : "お気に入りに追加", () => { many.forEach((x) => (x.favorite = !liked || undefined)); o.save(); }], [`${many.length}件を削除`, () => void remove(many)]]);
         }
-        showMenu(e, [["開く", open], ...(["image", "audio", "model"].includes(mediaType(f) ?? "") ? [["シーンに配置", () => o.place(f)] as [string, () => void]] : []), ...(f.kind !== "folder" ? [["使用状況を確認", () => o.inspect(f)] as [string, () => void]] : []), [f.favorite ? "お気に入りから外す" : "お気に入りに追加", () => { f.favorite = !f.favorite || undefined; o.save(); }], ["名前を変更", () => rename(f)], ["削除", () => remove([f])]]);
+        showMenu(e, [...(isZip(f) ? [["展開…", () => void extract(f)] as [string, () => void]] : [["開く", open] as [string, () => void]]),
+          ...(mediaType(f) === "audio" ? [["歌詞(.lrc)を紐づけ…", () => void linkLyrics(f)] as [string, () => void]] : []), ...(["image", "audio", "model"].includes(mediaType(f) ?? "") ? [["シーンに配置", () => o.place(f)] as [string, () => void]] : []), ...(f.kind !== "folder" ? [["使用状況を確認", () => o.inspect(f)] as [string, () => void]] : []), [f.favorite ? "お気に入りから外す" : "お気に入りに追加", () => { f.favorite = !f.favorite || undefined; o.save(); }], ["名前を変更", () => rename(f)], ["削除", () => remove([f])]]);
       };
       if (f.kind === "folder") dropInto(b, f.id);
       return b;
@@ -208,7 +289,7 @@ export function createContent(o: Options) {
   };
   grid.classList.toggle("below", loadTileView() === "below");
 
-  grid.oncontextmenu = (e) => showMenu(e, newItems);
+  grid.oncontextmenu = openNew;
   grid.onclick = (e) => { if (e.target === grid) { picked.clear(); mark(); } };
   const files = h("div", { className: "content-files" },
     h("div", { className: "toolbar" }, button("＋", () => {}), button("インポート", () => picker.click()), path), grid);
@@ -232,7 +313,7 @@ export function createContent(o: Options) {
   };
   const plus = files.querySelector("button")!; // タブではなく、ツールバーの「＋」
   plus.ariaLabel = "新規作成";
-  plus.onclick = (e) => showMenu(e, newItems);
+  plus.onclick = openNew;
   element.onkeydown = (e) => {
     e.stopPropagation(); // Deleteなどでオブジェクトが消えないように
     if (e.target instanceof HTMLInputElement || files.hidden) return;

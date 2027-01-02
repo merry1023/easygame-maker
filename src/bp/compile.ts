@@ -41,7 +41,7 @@ export const unusableName = (name: string) => UNUSABLE.has(name.trim()) || /^run
 };
 
 // 生成するコードが使う名前は、ユーザーの変数名・関数名に使わせない
-gen.addReservedWords("other,obj,game,dt,egmBlock,loops,need,guard,start,update,o,g,t,p,running,detach,crashed");
+gen.addReservedWords("command,name,other,obj,game,dt,egmBlock,loops,need,guard,start,update,o,g,t,p,running,detach,crashed");
 gen.INFINITE_LOOP_TRAP = "guard();\n"; // 終わらない繰り返しで画面が固まらないように
 
 const HEADER = `// bpファイルから自動生成
@@ -65,6 +65,7 @@ export function generate(workspace: Blockly.Workspace, mark = false) {
   gen.STATEMENT_PREFIX = mark ? "egmBlock = %1;\n" : null;
   gen.init(workspace);
   waiting = workspace.getAllBlocks(false).some((b) => ["egm_wait", "egm_scenario", "egm_wait_until", "egm_wait_while", "egm_alert", "egm_permission", "egm_permission_ask"].includes(b.type) && b.isEnabled());
+  const commands: string[] = [];
   const starts: string[] = [], updates: { body: string; again: boolean }[] = [], events: [string, string, string][] = [], hits: [string, string][] = [];
   for (const block of workspace.getTopBlocks(true)) {
     if (!block.isEnabled()) continue;
@@ -73,6 +74,7 @@ export function generate(workspace: Blockly.Workspace, mark = false) {
       hits.push([block.type === "egm_phys_start" ? "onStart" : "onEnd", gen.statementToCode(block, "DO")]);
     else if (block.type === "egm_ui_click" || block.type === "egm_ui_input")
       events.push([block.type === "egm_ui_click" ? "onClick" : "onInput", JSON.stringify(block.getFieldValue("REF")), gen.statementToCode(block, "DO")]);
+    else if (block.type === "egm_command_start") commands.push(`if (name === ${JSON.stringify(block.getFieldValue("NAME"))}) {\n${gen.statementToCode(block, "DO")}}\n`);
     else if (block.type === "egm_update") updates.push({ body: gen.statementToCode(block, "DO"), again: block.getFieldValue("AGAIN") === "TRUE" });
     else if (block.type.startsWith("procedures_def")) gen.blockToCode(block); // 関数の定義
   }
@@ -93,6 +95,10 @@ export function generate(workspace: Blockly.Workspace, mark = false) {
       ? `  running.push((async () => {\n${body}})());\n`
       : `  if (!running${i}) {\n    running${i} = true;\n    running.push((async () => {\n${body}})().finally(() => { running${i} = false; }));\n  }\n`).join("")}  return Promise.all(running);\n`
     : updates.map((u) => u.body).join("");
+  const commandBody = waiting
+    ? `  return Promise.all([${commands.map((body) => `(async () => {\n${body}})()`).join(", ")}]);\n`
+    : commands.join("");
+  const commandFunction = commands.length ? `\nfunction command(o, g, name) {\n  ${enter} dt = 0; loops = 0;\n${commandBody}}\n` : "";
   return HEADER + (mark ? `let egmBlock = "";\n` : "") + gen.finish(`${initial}${flags}
 function start(o, g) {
   ${enter} dt = 0; loops = 0;
@@ -106,7 +112,7 @@ function update(o, g, t) {
 ${mark ? "    egmBlock = block;\n" : ""}    throw error;
   }
 ${updateBody}}
-`);
+${commandFunction}`);
 }
 
 /** 保存されている内容(JSON)を画面なしで読み込んで変換する */

@@ -6,7 +6,7 @@ import { PHYSICS_BLOCKS } from "./physicsblocks";
 import type { ProjectFile } from "../core/files";
 import { parseStruct, structName } from "../core/struct";
 
-export interface Assets { structs: ProjectFile[]; sounds: string[]; media: string[]; objects: string[]; levels: string[]; objroids: string[] }
+export interface Assets { structs: ProjectFile[]; sounds: string[]; media: string[]; objects: string[]; levels: string[]; commands: string[]; objroids: string[] }
 
 type State = Blockly.serialization.blocks.State;
 export type Entry =
@@ -20,6 +20,37 @@ const str = (s: string) => ({ shadow: { type: "text", fields: { TEXT: s } } });
 const me = { shadow: { type: "egm_self" } };
 const item = (label: string, type: string, rest: Omit<State, "type"> = {}): Entry => ({ label, block: { type, ...rest } });
 const xyz = (label: string, type: string, n = 0) => item(label, type, { inputs: { T: me, X: num(n), Y: num(n), Z: num(n) } });
+
+/** 物理のブロックを細かいジャンルに分ける。どこにも入れていないものは「その他」 */
+function physics(): Entry[] {
+  const groups: [string, string[]][] = [
+    ["基本の設定", ["enable", "type", "mass", "shape", "group", "ccd", "sleep", "wake"]],
+    ["重力", ["gscale", "gravity"]],
+    ["力を加える", ["force", "impulse", "torque", "spin"]],
+    ["速度", ["setv", "setw", "velocity", "angular"]],
+    ["材質・すり抜け", ["friction", "restitution", "damping", "solid", "ghost"]],
+    ["接触を調べる", ["touching", "colliding", "contacts", "point", "normal", "grounded"]],
+    ["周りを調べる", ["ray", "sphere", "info"]],
+    ["ジョイント", ["joint", "unjoint", "limits"]],
+    ["磁力", ["magnet"]],
+  ];
+  const used = new Set(groups.flatMap(([, keys]) => keys));
+  const entry = (key: string): Entry => {
+    const def = PHYSICS_BLOCKS[key];
+    const inputs: Record<string, object> = {};
+    def.args.forEach((arg, i) => {
+      if (arg === "obj") inputs[`A${i}`] = me;
+      else if (arg === "num") inputs[`A${i}`] = num(1);
+      else if (arg === "bool") inputs[`A${i}`] = { shadow: { type: "logic_boolean", fields: { BOOL: "TRUE" } } };
+      else if (arg === "vec") ["X", "Y", "Z"].forEach((axis) => (inputs[`A${i}${axis}`] = num(axis === "Y" ? 5 : 0)));
+    });
+    return item(def.label.replace(/%\d/g, "…"), `egm_phys_${key}`, { inputs: inputs as never });
+  };
+  return [...groups, ["その他", Object.keys(PHYSICS_BLOCKS).filter((k) => !used.has(k))] as [string, string[]]]
+    .map(([label, keys]): [string, string[]] => [label, keys.filter((k) => k in PHYSICS_BLOCKS)])
+    .filter(([, keys]) => keys.length)
+    .map(([label, keys]) => folder(label, ...keys.map(entry)));
+}
 
 export function catalog(ws: Blockly.WorkspaceSvg, assets: Assets): Entry[] {
   const structs = (): Entry[] => [
@@ -166,6 +197,8 @@ export function catalog(ws: Blockly.WorkspaceSvg, assets: Assets): Entry[] {
       item("出来事が起きたら", "egm_template_on", { inputs: { T: me } }),
       item("ドアを開く・閉じる", "egm_template_door", { inputs: { T: me } }),
       item("ダメージを与える", "egm_template_damage", { inputs: { T: me, N: num(1) } }),
+      item("パーティクルを出し始める・止める", "egm_particle_play", { inputs: { T: me } }),
+      item("パーティクルを指定の数だけ出す", "egm_particle_emit", { inputs: { T: me, N: num(30) } }),
       item("設定を変える", "egm_template_set", { inputs: { T: me, VALUE: num(1) } }),
       item("設定を調べる", "egm_template_get", { inputs: { T: me } })),
     item("コメント(メモ書き)", "egm_comment"),
@@ -173,33 +206,38 @@ export function catalog(ws: Blockly.WorkspaceSvg, assets: Assets): Entry[] {
     { label: "音", children: audio },
     { label: "構造体・一方通行(アクセラレータ)", children: structs },
     folder("UI",
-      item("ボタンが押されたとき", "egm_ui_click"),
-      item("入力欄・チェックなどの値が変わったとき", "egm_ui_input"),
-      item("UIを切り替える", "egm_ui_change"),
-      item("UIを重ねて表示", "egm_ui_show"),
-      item("UIを閉じる", "egm_ui_close"),
-      item("前のUIに戻る", "egm_ui_back"),
-      item("レイヤーを表示・隠す", "egm_ui_layer"),
-      item("UIの表示順を変える", "egm_ui_order", { inputs: { N: num(1) } }),
-      item("レイヤーの順番を変える", "egm_ui_layer_order", { inputs: { N: num(0) } }),
-      item("部品の文字や値を変える", "egm_ui_set", { inputs: { VALUE: str("テキスト") } }),
-      item("部品の文字・文字数・行数・値を取り出す", "egm_ui_get")),
+      folder("UIのイベント",
+        item("ボタンが押されたとき", "egm_ui_click"),
+        item("入力欄・チェックなどの値が変わったとき", "egm_ui_input")),
+      folder("画面の切り替え",
+        item("UIを切り替える", "egm_ui_change"),
+        item("UIを重ねて表示", "egm_ui_show"),
+        item("UIを閉じる", "egm_ui_close"),
+        item("前のUIに戻る", "egm_ui_back"),
+        item("UIの表示順を変える", "egm_ui_order", { inputs: { N: num(1) } })),
+      folder("レイヤー",
+        item("レイヤーを表示・隠す", "egm_ui_layer"),
+        item("レイヤーの順番を変える", "egm_ui_layer_order", { inputs: { N: num(0) } })),
+      folder("部品",
+        item("部品の文字や値を変える", "egm_ui_set", { inputs: { VALUE: str("テキスト") } }),
+        item("部品の文字・文字数・行数・値を取り出す", "egm_ui_get"))),
     folder("物理",
-      item("当たり始めたとき", "egm_phys_start"), item("離れたとき", "egm_phys_end"), item("ぶつかった相手", "egm_phys_other"),
-      ...Object.entries(PHYSICS_BLOCKS).map(([key, def]) => {
-        const inputs: Record<string, object> = {};
-        def.args.forEach((arg, i) => {
-          if (arg === "obj") inputs[`A${i}`] = me;
-          else if (arg === "num") inputs[`A${i}`] = num(1);
-          else if (arg === "bool") inputs[`A${i}`] = { shadow: { type: "logic_boolean", fields: { BOOL: "TRUE" } } };
-          else if (arg === "vec") ["X", "Y", "Z"].forEach((axis) => (inputs[`A${i}${axis}`] = num(axis === "Y" ? 5 : 0)));
-        });
-        return item(def.label.replace(/%\d/g, "…"), `egm_phys_${key}`, { inputs: inputs as never });
-      })),
+      folder("当たりのイベント",
+        item("当たり始めたとき", "egm_phys_start"), item("離れたとき", "egm_phys_end"), item("ぶつかった相手", "egm_phys_other")),
+      ...physics()),
+    folder("指令",
+      item("指令が下ったら開始", "egm_command_start"),
+      item("指令を送る", "egm_command_send", { inputs: { NAME: str("指令1"), TARGET: { shadow: { type: "egm_command_all" } } } }),
+      folder("送り先", item("全員", "egm_command_all"), item("このオブジェクト", "egm_self"), item("名前で探す", "egm_find", { inputs: { NAME: str("立方体") } }),
+        ...assets.objects.map((n) => item(n, "egm_find", { inputs: { NAME: str(n) } }))),
+      ...assets.commands.map((n) => folder(`指令「${n}」`,
+        item(`「${n}」が下ったら開始`, "egm_command_start", { fields: { NAME: n } }),
+        item(`「${n}」を送る`, "egm_command_send", { inputs: { NAME: str(n), TARGET: { shadow: { type: "egm_command_all" } } } })))),
     folder("制御",
-      item("秒待つ", "egm_wait", { inputs: { SEC: num(1) } }),
-      item("条件がtrueになるまで待つ", "egm_wait_until"),
-      item("条件がtrueの間は待つ", "egm_wait_while"),
+      folder("待つ",
+        item("秒待つ", "egm_wait", { inputs: { SEC: num(1) } }),
+        item("条件がtrueになるまで待つ", "egm_wait_until"),
+        item("条件がtrueの間は待つ", "egm_wait_while")),
       folder("タイマー",
         item("タイマーを開始・停止・再開・リセット", "egm_timer", { inputs: { NAME: str("タイマー1") } }),
         item("タイマーの秒数", "egm_timer_time", { inputs: { NAME: str("タイマー1") } }),
@@ -260,15 +298,19 @@ export function catalog(ws: Blockly.WorkspaceSvg, assets: Assets): Entry[] {
     folder("カウンター", item("増やす", "egm_counter_add", { inputs: { NAME: str("カウンター1"), VALUE: num(1) } }),
       item("値", "egm_counter_get", { inputs: { NAME: str("カウンター1") } }),
       item("0に戻す", "egm_counter_reset", { inputs: { NAME: str("カウンター1") } })),
-    folder("画質・軽量化", item("LODをON・OFF", "egm_lod_enable"),
-      item("LODの距離を変える", "egm_lod_set", { inputs: { VALUE: num(15) } }),
-      item("LODの今の設定(値)", "egm_lod_get"),
-      item("インスタンシングをON・OFF", "egm_inst_enable"),
-      item("まとめる個数を変える", "egm_inst_min", { inputs: { VALUE: num(10) } }),
-      item("インスタンシングの今の設定(値)", "egm_inst_get"),
-      item("画質の自動調整をON・OFF", "egm_quality_auto"),
-      item("画質を選ぶ(自動はOFFになる)", "egm_quality_level"),
-      item("画質の今の設定(値)", "egm_quality_get")),
+    folder("画質・軽量化",
+      folder("LOD",
+        item("LODをON・OFF", "egm_lod_enable"),
+        item("LODの距離を変える", "egm_lod_set", { inputs: { VALUE: num(15) } }),
+        item("LODの今の設定(値)", "egm_lod_get")),
+      folder("インスタンシング",
+        item("インスタンシングをON・OFF", "egm_inst_enable"),
+        item("まとめる個数を変える", "egm_inst_min", { inputs: { VALUE: num(10) } }),
+        item("インスタンシングの今の設定(値)", "egm_inst_get")),
+      folder("画質",
+        item("画質の自動調整をON・OFF", "egm_quality_auto"),
+        item("画質を選ぶ(自動はOFFになる)", "egm_quality_level"),
+        item("画質の今の設定(値)", "egm_quality_get"))),
     folder("通知・URL・権限", item("アラートを表示", "egm_alert", { inputs: { TEXT: str("こんにちは") } }),
       item("通知を送る", "egm_notify", { inputs: { TEXT: str("こんにちは") } }),
       item("URLを開く", "egm_open_url", { inputs: { TEXT: str("https://example.com") } }),

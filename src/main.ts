@@ -15,6 +15,7 @@ const root = document.getElementById("app")!;
 let editor: ReturnType<typeof createEditor> | undefined;
 
 let shownHash = location.hash;
+const homeTitle = document.title;
 
 async function route() {
   // 編集中の画像があるまま画面を移ると失われるので確認する
@@ -25,6 +26,7 @@ async function route() {
   shownHash = location.hash;
   editor?.dispose();
   editor = undefined;
+  document.title = homeTitle;
   try {
     const id = location.hash.match(/^#edit-(.+)$/)?.[1];
     let project = id && (await getProject(id));
@@ -50,14 +52,14 @@ async function route() {
         alert("フォルダから読み込めませんでした。ブラウザの内容を開きます。");
       }
     }
-    const header = h("header", {}, h("a", { href: "#" }, "ホームへ戻る"), h("h1", {}, project.name));
+    document.title = project.name;
     try {
       await loadFonts(JSON.stringify(project.levels)); // 使っている追加フォントを先にそろえる
       editor = createEditor(project);
-      root.replaceChildren(header, editor.element);
+      root.replaceChildren(editor.element);
     } catch {
-      root.replaceChildren(header, h("p", { className: "empty" },
-        "3D表示を開始できませんでした。ブラウザのWebGL(ハードウェアアクセラレーション)を確認してください。"));
+      root.replaceChildren(h("p", { className: "empty" },
+        "3D表示を開始できませんでした。ブラウザのWebGL(ハードウェアアクセラレーション)を確認してください。", h("a", { href: "#" }, "ホームへ戻る")));
     }
   } catch {
     root.replaceChildren(h("p", { className: "empty" },

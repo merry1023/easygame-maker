@@ -1,5 +1,6 @@
 // 音声ファイルに入っている曲の情報を読む
 import type { AudioInfo } from "../runtime/audio";
+import { decodeText, parseLrc } from "../core/lrc";
 
 /** 古い日本語のMP3はShift_JISで書かれていることがあり、そのままだと文字化けする */
 function repair(text: string) {
@@ -58,7 +59,11 @@ async function read(data: string): Promise<AudioInfo> {
   };
 }
 
-export function audioInfo(data: string) {
+/** lrcを渡すと、曲に埋め込まれた歌詞より優先する */
+export async function audioInfo(data: string, lrc?: string): Promise<AudioInfo> {
   if (!cache.has(data)) cache.set(data, read(data));
-  return cache.get(data)!;
+  if (!lrc) return cache.get(data)!;
+  // 曲の情報が読めなくても、歌詞は使えるようにする
+  const info = await cache.get(data)!.catch((): AudioInfo => ({ title: "", artist: "", album: "", composer: "", year: "", lyrics: "", picture: "", duration: 0 }));
+  return { ...info, ...parseLrc(decodeText(lrc)) };
 }

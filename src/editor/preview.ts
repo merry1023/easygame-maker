@@ -5,13 +5,15 @@ import { createLyricsPanel } from "./lyrics";
 import { videoControls } from "./videoview";
 
 interface Actions {
+  /** 紐づけた.lrcの中身 */
+  lrc?(): string | undefined;
   overwrite(data: string): void;
   /** 保存したコピーの名前を返す */
   copy(data: string, name: string): string;
 }
 
 export function createPreview(file: ProjectFile, media: Exclude<Media, "model" | "text">, actions: Actions) {
-  return media === "image" ? imageView(file, actions) : media === "video" ? videoView(file) : audioView(file);
+  return media === "image" ? imageView(file, actions) : media === "video" ? videoView(file) : audioView(file, actions.lrc?.());
 }
 
 function imageView(file: ProjectFile, actions: Actions) {
@@ -236,17 +238,17 @@ function videoView(file: ProjectFile) {
   const info = h("p", { role: "status" });
   const start = () => void player.play().catch(() => (info.textContent = "再生できませんでした"));
   const menu = videoControls(player, start);
-  const element = h("div", { className: "preview" }, h("div", { className: "player" }, player, info), menu.element);
+  const element = h("div", { className: "preview" }, h("div", { className: "player" }, h("div", { className: "video-frame" }, player, menu.more), info), menu.popup.element);
   const release = mediaSource(file, player, info);
   return {
     element,
     focus: () => player.focus(),
     hide: () => player.pause(),
-    destroy() { release(); menu.dispose(); element.remove(); },
+    destroy() { release(); menu.popup.dispose(); element.remove(); },
   };
 }
 
-function audioView(file: ProjectFile) {
+function audioView(file: ProjectFile, lrc?: string) {
   const player = h("audio", { preload: "auto" });
   const time = h("span");
   const seek = h("input", { type: "range", min: "0", max: "0", step: "any", value: "0", ariaLabel: "再生位置" });
@@ -260,18 +262,34 @@ function audioView(file: ProjectFile) {
   const amount = () => Math.abs(step.valueAsNumber) || 10;
   const jump = () => { if (Number.isFinite(position.valueAsNumber)) move(position.valueAsNumber); };
   position.onkeydown = (e) => { if (e.key === "Enter") jump(); };
+  // プレビューの音量(次に開いたときも同じ)
+  const volume = h("input", { type: "range", min: "0", max: "100", step: "1", ariaLabel: "音量" });
+  const percent = h("span");
+  const setVolume = (value: number) => {
+    player.volume = value / 100;
+    volume.value = String(value);
+    percent.textContent = `${value}%`;
+  };
+  let saved = 100;
+  try { saved = Number(localStorage.getItem("egm-preview-volume") ?? 100); } catch { /* 保存できない環境 */ }
+  setVolume(Number.isFinite(saved) ? Math.max(0, Math.min(100, saved)) : 100);
+  volume.oninput = () => {
+    setVolume(volume.valueAsNumber);
+    try { localStorage.setItem("egm-preview-volume", volume.value); } catch { /* 今だけ有効 */ }
+  };
   const details = h("div", { className: "details" });
   const layout = h("div", { className: "audio-layout" }, h("div", { className: "player" },
     h("p", {}, `🎵 ${file.name}`), player,
     h("div", { className: "seek" }, seek, time, h("span", { className: "jump" }, position, "秒の位置へ", button("移動", jump))),
     h("div", { className: "row controls" }, toggle, restart, button("⏪ 戻す", () => move(player.currentTime - amount())), step, "秒",
-      button("進める ⏩", () => move(player.currentTime + amount()))), info, details));
+      button("進める ⏩", () => move(player.currentTime + amount()))),
+    h("div", { className: "row" }, "🔊 音量", volume, percent), info, details));
   const element = h("div", { className: "preview" }, layout);
   let lyrics: ReturnType<typeof createLyricsPanel> | undefined;
 
   let closed = false;
   details.textContent = "曲の情報を読み込み中…";
-  import("./audiometa").then(({ audioInfo }) => audioInfo(file.data!)).then((m) => {
+  import("./audiometa").then(({ audioInfo }) => audioInfo(file.data!, lrc)).then((m) => {
     if (closed) return;
     const rows = [["曲名", m.title], ["アーティスト", m.artist], ["アルバム", m.album], ["作曲者", m.composer], ["年", m.year]].filter(([, v]) => v);
     const lines = m.lines ?? [];

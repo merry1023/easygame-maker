@@ -1,5 +1,6 @@
 // オブジェクトテンプレート(オブジェクト系.md)。見た目とは分けて、どの形やモデルにも機能だけを付ける。
 // 1つのオブジェクトに付けられるのは1つ。設定の初期値はどれも仮の値
+import { PARTICLE_FIELDS } from "./particles";
 import { normalizeData, type KindField, type KindValue } from "./objectkinds";
 
 export type TemplateField = KindField & { /** チェックの意味を画面では逆にする */ inverted?: boolean };
@@ -8,6 +9,8 @@ export interface Template {
   fields: TemplateField[];
   /** スクリプトで受け取れる出来事 */
   events: Record<string, string>;
+  /** 設定は専用のエディタで行う(インスペクタには有効のチェックだけを出す) */
+  editor?: boolean;
 }
 export interface TemplateData { type: string; data: Record<string, KindValue> }
 
@@ -47,6 +50,7 @@ export const TEMPLATES: Record<string, Template> = {
   interaction: { label: "調べる・操作する", events: { interact: "調べた" },
     fields: [...common, target("調べる側の名前"), len("distance", "調べられる距離", 2), choice("key", "操作", "KeyE",
       { KeyE: "Eキー", KeyF: "Fキー", Enter: "Enterキー", Space: "スペースキー", click: "クリック・タップ" })] },
+  particle: { label: "パーティクル源", events: {}, editor: true, fields: [...common, ...PARTICLE_FIELDS] },
   light: { label: "照明", events: {},
     fields: [...common, choice("kind", "光の種類", "point", { point: "点光源", spot: "スポットライト(下向き)", directional: "平行光源(下向き)" }),
       { key: "lightColor", label: "光の色", type: "color", default: "#ffd9a0" }, num("intensity", "明るさ", 10, 0, 1000), len("distance", "届く距離(0は無限)", 10),

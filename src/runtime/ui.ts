@@ -3,7 +3,7 @@ import type { ProjectFile } from "../core/files";
 import { DEFAULT_LOD, type LodControl } from "../core/lod";
 import { QUALITY_LEVELS, type InstancingControl, type QualityControl } from "../core/perf";
 import { PARTS, type PartActions } from "./uiparts";
-import { choiceOf, fill, fitRect, inputText, isOn, numberOf, parseUi, uiName, VALUE_TYPES, type Layer, type Size, type UiDoc, type UiNode } from "../core/ui";
+import { choiceOf, fill, fitRect, inputText, isOn, numberOf, parseUi, playable, uiName, VALUE_TYPES, type Layer, type Size, type UiDoc, type UiNode } from "../core/ui";
 
 const el = (style: Partial<CSSStyleDeclaration>, tag = "div") => {
   const e = document.createElement(tag);
@@ -64,6 +64,7 @@ export function renderNode(n: UiNode, c: Size, files: ProjectFile[], vars: Recor
   if (part?.accent) Object.assign(face.style, { background: "transparent", border: "none" });
   part?.build(box, n);
   if (isSettings(n.type)) box.append(settingsPanel(n));
+  if (n.off) box.style.opacity = "0.25"; // エディタでは薄く表示する(ゲームでは取り除く)
   update(box, n, vars);
   return box;
 }
@@ -190,9 +191,14 @@ export function createGameUi(data: { files: ProjectFile[]; screen: Size; attache
       if (n.variable) vars[n.variable] = n.value;
     }
   };
+  const areas: { ui: string; area: string; sef: string }[] = []; // シナリオをアタッチしたメッセージエリア
   const docs: Screen[] = data.files.filter((f) => f.kind === "ui").flatMap((f) => {
     try {
       const doc = parseUi(f.code);
+      for (const l of doc.layers) {
+        for (const n of playable(l.nodes)) if (n.type === "messagearea" && n.scenario && !l.hidden) areas.push({ ui: f.id, area: n.id, sef: n.scenario });
+        l.nodes = playable(l.nodes, true);
+      }
       return [{ id: f.id, name: uiName(f), doc, hidden: new Set(doc.layers.filter((l) => l.hidden).map((l) => l.id)) }];
     } catch (e) {
       actions.error(`${f.name}: ${e}`);
@@ -399,6 +405,8 @@ export function createGameUi(data: { files: ProjectFile[]; screen: Size; attache
 
   return {
     api,
+    /** 表示中のUIにある、シナリオ付きのメッセージエリア */
+    shownAreas: () => areas.filter((a) => shown.has(a.ui)),
     /** レベルを切り替えたときに、表示するUIを入れ替える */
     setLevel(attached: string[]) {
       for (const map of [clicks, inputs]) for (const [id, list] of map) map.set(id, list.filter((x) => !x.local));

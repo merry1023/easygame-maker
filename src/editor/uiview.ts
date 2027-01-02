@@ -1,7 +1,8 @@
 // UIの編集タブ。部品の一覧はオブジェクト一覧の場所、設定はインスペクタの場所に出す
+import { byGenre, createItemMenu } from "./addgenres";
 import { timeFx } from "./timefx";
 import { mediaType, type ProjectFile } from "../core/files";
-import { ACTIONS, centerOf, containerOf, cornersOf, descendants, newLayer, newNode, NODE_TYPES, parseUi, raise, STICK_MODES, TOUCH_KEYS, uiName, VALUE_TYPES,
+import { messageArea, ACTIONS, centerOf, containerOf, cornersOf, descendants, newLayer, newNode, NODE_TYPES, parseUi, raise, STICK_MODES, TOUCH_KEYS, uiName, VALUE_TYPES,
   type Layer, type NodeType, type Size, type UiDoc, type UiNode } from "../core/ui";
 import { renderLayer } from "../runtime/ui";
 import { button, createPopup, dialog, h } from "./dom";
@@ -12,7 +13,7 @@ type Point = { x: number; y: number };
 
 export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; screen(): Size; save(): void }) {
   const stage = h("div", { className: "stage ui-stage", tabIndex: 0 });
-  const bar = h("div", { className: "toolbar" });
+  const bar = h("div", { className: "ui-status" });
   const element = h("div", { className: "preview" }, bar, stage);
   const list = h("div", { className: "ui-list" });
   const props = h("div", { className: "ui-props" });
@@ -279,6 +280,8 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     return name;
   };
   /** atを指定すると、そのステージ座標に置く。指定がなければ、同じ位置にあるものから少しずらす */
+  /** メッセージエリアは、付属の部品もまとめて追加する */
+  const created = (type: NodeType, label: string) => (type === "messagearea" ? messageArea() : [newNode(type, label)]);
   const insert = (sources: UiNode[], at?: Point) => {
     if (!sources.length) return;
     const ids = new Map(sources.map((n) => [n.id, crypto.randomUUID()]));
@@ -365,10 +368,15 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     ]);
   };
   const canvasMenu = (x: number, y: number, at: Point) => popup.open(x, y, [
-    ...Object.entries(NODE_TYPES).map(([type, label]): [string, () => void] => [`${label}を追加`, () => insert([newNode(type as NodeType, label)], at)]),
+    ["部品を追加…", () => openParts(x, y, at)],
     ["貼り付け", clipboard.length ? () => insert(clipboard, at) : undefined],
     ["すべて選択", layer().nodes.length ? () => { selected = layer().nodes.map((n) => n.id); render(); } : undefined],
   ]);
+  const addPartButton = () => {
+    const b = button("＋ 部品", () => { const r = b.getBoundingClientRect(); openParts(r.left, r.bottom + 2); });
+    b.ariaLabel = "部品を追加";
+    return b;
+  };
   const addLayer = () => commit(() => { const l = newLayer(`レイヤー${doc.layers.length + 1}`); doc.layers.push(l); layerId = l.id; selected = []; });
   const layerMenu = (l: Layer, x: number, y: number) => {
     const i = doc.layers.indexOf(l);
@@ -391,6 +399,15 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     ]);
   };
 
+  const offAdd = listenAll("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (e.code !== "KeyA" || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !element.offsetParent) return;
+    if (t.matches("input, textarea, select") || t.closest(".content, .injectionDiv") || t.ownerDocument.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const over = mouse.x > 0 && mouse.y > 0 && mouse.x < r.width && mouse.y < r.height;
+    openParts(r.left + (over ? mouse.x : r.width / 2), r.top + (over ? mouse.y : r.height / 2), over ? { ...mouse } : undefined);
+  });
   const off = listenAll("keydown", (e) => {
     const t = e.target as HTMLElement;
     if (element.hidden || e.view !== element.ownerDocument.defaultView && !list.contains(t) && !props.contains(t)) return;
@@ -461,7 +478,7 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
       return h("li", {}, b, h("ul", { className: "children" }, ...tree(l, n.id)));
     });
     list.replaceChildren(
-      button("＋ レイヤー", addLayer, "primary"),
+      h("div", { className: "row" }, button("＋ レイヤー", addLayer, "primary"), addPartButton()),
       // 上にあるほど手前
       ...[...doc.layers].reverse().map((l) => {
         const head = button(`${l.hidden ? "🚫 " : ""}${l.pause ? "⏸ " : ""}${l.name}`, () => { layerId = l.id; selected = []; render(); });
@@ -509,6 +526,11 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     const id = h("input", { value: n.id, readOnly: true, onclick: (e: Event) => (e.target as HTMLInputElement).select() });
     const texty = n.type === "text" || n.type === "button" || n.type === "input";
     props.replaceChildren(h("h3", {}, NODE_TYPES[n.type]),
+      check("ゲームで表示する", !n.off, (v) => set({ off: !v })),
+      ...(n.type === "messagearea" ? [field("シナリオ(.sef)をアタッチ", choice(n.scenario ?? "",
+        [["", "なし"], ...o.files().filter((f) => f.kind === "sef").map((f): [string, string] => [f.id, f.name])], (v) => set({ scenario: v || undefined })))] : []),
+      ...(n.type === "messagearea" ? l.nodes.filter((x) => x.parent === n.id).map((x) =>
+        check(`${x.name}を表示`, !x.off, (v) => edit(new Map([[x.id, { off: !v }]])))) : []),
       field("名前", textInput(n.name, (v) => commit(() => { const next = v.trim(); if (next && next !== n.name) n.name = uniqueNodeName(next); }))),
       field("ID", id),
       field("親(入れ子)", choice(n.parent ?? "", [["", "なし(画面)"], ...l.nodes.filter((x) => !inside.has(x.id)).map((x): [string, string] => [x.id, x.name])], (parent) => {
@@ -568,13 +590,25 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
     if (note) note.textContent = op ? `${{ g: "移動", s: "拡大縮小", r: "回転", resize: "大きさ" }[op.kind]} ${op.axis?.toUpperCase() ?? ""} ${op.typed}(Enter・クリックで確定 / Escで取消)` : message;
   };
   function renderBar() {
-    const add = h("select", { ariaLabel: "部品を追加" }, h("option", { value: "" }, "＋ 部品を追加"), ...Object.entries(NODE_TYPES).map(([value, label]) => h("option", { value }, label)));
-    add.onchange = () => { const type = add.value as NodeType; insert([newNode(type, NODE_TYPES[type])]); stage.focus(); };
-    const tools = ([["左", "x", 0], ["左右中央", "x", 0.5], ["右", "x", 1], ["上", "y", 0], ["上下中央", "y", 0.5], ["下", "y", 1]] as const)
-      .map(([label, axis, at]) => { const b = button(label, () => align(axis, at)); b.disabled = !selected.length; b.title = `${label}にそろえる`; return b; });
-    bar.replaceChildren(add, ...tools, h("span", { role: "status" }));
+    bar.replaceChildren(h("span", { role: "status" }));
     status();
   }
+  const partMenu = createItemMenu("部品", () => byGenre([
+    ["表示", ["text", "image", "message", "messagearea", "panel", "time"]],
+    ["操作", ["button", "input", "check", "toggle", "slider", "stepper", "select", "radio", "color", "stars"]],
+    ["ゲージ", ["gauge", "ring"]], ["図形", ["rect", "circle", "triangle", "star", "line"]],
+    ["タッチ操作", ["keybutton", "stick"]], ["設定", ["volume", "lod", "instancing", "quality"]],
+  ], Object.entries(NODE_TYPES).map(([key, label]) => ({
+    key, label, run: () => { insert(created(key as NodeType, label), addAt); stage.focus(); },
+  }))));
+  let addAt: Point | undefined;
+  const openParts = (x: number, y: number, at?: Point) => { addAt = at; partMenu.open(x, y); };
+  /** ☰の「UIエディタ」 */
+  const commands = (): [string, (() => void)?][] => [
+    ["部品を追加…", () => openParts(8, 40)],
+    ...([["左", "x", 0], ["左右中央", "x", 0.5], ["右", "x", 1], ["上", "y", 0], ["上下中央", "y", 0.5], ["下", "y", 1]] as const)
+      .map(([label, axis, at]): [string, (() => void)?] => [`${label}にそろえる`, selected.length ? () => align(axis, at) : undefined]),
+  ];
   function render() {
     selected = selected.filter((id) => layer().nodes.some((n) => n.id === id));
     layerId = layer().id;
@@ -590,9 +624,10 @@ export function createUiView(file: ProjectFile, o: { files(): ProjectFile[]; scr
   return {
     element,
     panels: { list, props },
+    commands,
     focus: () => stage.focus(),
     show: () => render(),
     hide: () => finish(false),
-    destroy() { off(); popup.dispose(); observer.disconnect(); element.remove(); },
+    destroy() { off(); offAdd(); popup.dispose(); partMenu.dispose(); observer.disconnect(); element.remove(); },
   };
 }

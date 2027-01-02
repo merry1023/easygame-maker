@@ -77,6 +77,8 @@ Blockly.common.defineBlocksWithJsonArray([
   { type: "egm_template_door", message0: "ドア %1 を %2", args0: [target, dropdown("DO", [["開く", "open"], ["閉じる", "close"]])], colour: 120, ...statement },
   { type: "egm_template_damage", message0: "%1 に %2 のダメージ", args0: [target, value("N", "Number")], colour: 120, ...statement },
   { type: "egm_template_set", message0: "%1 の %2 を %3 にする", args0: [target, dropdown("KEY", TEMPLATE_PROPS), value("VALUE")], colour: 120, ...statement },
+  { type: "egm_particle_play", message0: "パーティクル %1 を %2", args0: [target, dropdown("DO", [["出し始める", "play"], ["止める", "stop"]])], colour: 120, ...statement },
+  { type: "egm_particle_emit", message0: "パーティクル %1 から %2 個出す", args0: [target, value("N", "Number")], colour: 120, ...statement },
   { type: "egm_template_get", message0: "%1 の %2", args0: [target, dropdown("KEY", TEMPLATE_PROPS)], output: null, colour: 120, inputsInline: true },
   { type: "egm_alert", message0: "アラート %1 を表示して閉じるまで待つ", args0: [value("TEXT")], colour: 45, ...statement },
   { type: "egm_notify", message0: "通知 %1 を送る", args0: [value("TEXT")], colour: 45, ...statement },
@@ -150,6 +152,8 @@ gen.forBlock["egm_scenario"] = (b) => `await game.scenario.play(${name(b)});\nlo
 gen.forBlock["egm_template_on"] = (b) => `game.template.on(${arg(b, "T", "obj")}, ${field(b, "EVENT")}, ${later(b)});\n`;
 gen.forBlock["egm_template_door"] = (b) => `game.template.${b.getFieldValue("DO")}(${arg(b, "T", "obj")});\n`;
 gen.forBlock["egm_template_damage"] = (b) => `game.template.damage(${arg(b, "T", "obj")}, ${arg(b, "N", "1")});\n`;
+gen.forBlock["egm_particle_play"] = (b) => `game.template.${b.getFieldValue("DO")}(${arg(b, "T", "obj")});\n`;
+gen.forBlock["egm_particle_emit"] = (b) => `game.template.emit(${arg(b, "T", "obj")}, ${arg(b, "N", "10")});\n`;
 gen.forBlock["egm_template_set"] = (b) => `game.template.set(${arg(b, "T", "obj")}, ${field(b, "KEY")}, ${arg(b, "VALUE", "''")});\n`;
 gen.forBlock["egm_template_get"] = (b) => [`game.template.get(${arg(b, "T", "obj")}, ${field(b, "KEY")})`, Order.FUNCTION_CALL];
 gen.forBlock["egm_alert"] = (b) => `await game.alert(${arg(b, "TEXT", "''")});\nloops = 0;\n`;
@@ -239,6 +243,9 @@ const label = (name: string) => ({ type: "field_label_serializable", name, text:
 
 Blockly.common.defineBlocksWithJsonArray([
   { type: "egm_wait", tooltip: SYNC_HINTS.wait, message0: "%1 秒待つ", args0: [value("SEC", "Number")], colour: 120, ...statement },
+  { type: "egm_command_start", message0: "指令 %1 が下ったら開始", args0: [{ type: "field_input", name: "NAME", text: "指令1" }], message1: "%1", args1: [{ type: "input_statement", name: "DO" }], colour: 20 },
+  { type: "egm_command_send", message0: "指令 %1 を %2 に送る", args0: [value("NAME", "String"), { type: "input_value", name: "TARGET" }], colour: 20, ...statement, inputsInline: true },
+  { type: "egm_command_all", message0: "全員", output: null, colour: 20 },
   { type: "egm_wait_until", message0: "%1 になるまで待つ", args0: [value("COND", "Boolean")], colour: 120, ...statement },
   { type: "egm_wait_while", message0: "%1 の間は待つ", args0: [value("COND", "Boolean")], colour: 120, ...statement },
   { type: "egm_timer", message0: "タイマー %1 を %2", args0: [value("NAME", "String"), dropdown("DO", [["開始", "start"], ["停止", "stop"], ["再開", "resume"], ["リセット", "reset"]])], colour: 120, ...statement, inputsInline: true },
@@ -271,6 +278,12 @@ const condition = (b: Blockly.Block) => {
 };
 gen.forBlock["egm_wait_until"] = (b) => `await game.waitUntil(${condition(b)});\nloops = 0;\n`;
 gen.forBlock["egm_wait_while"] = (b) => `await game.waitWhile(${condition(b)});\nloops = 0;\n`;
+gen.forBlock["egm_command_send"] = (b) => {
+  const target = arg(b, "TARGET", "null");
+  return `game.command.send(${name(b)}${target === "null" ? "" : `, ${target}`});\n`;
+};
+gen.forBlock["egm_command_all"] = () => ["null", Order.ATOMIC];
+gen.forBlock["egm_command_start"] = () => "";
 gen.forBlock["egm_timer"] = (b) => `game.timer.${b.getFieldValue("DO")}(${name(b)});\n`;
 gen.forBlock["egm_timer_time"] = (b) => [`game.timer.time(${name(b)})`, Order.FUNCTION_CALL];
 const later = (b: Blockly.Block) => `async () => {\n  loops = 0;\n${gen.statementToCode(b, "DO")}}`;

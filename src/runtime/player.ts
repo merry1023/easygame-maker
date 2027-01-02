@@ -46,7 +46,7 @@ export interface GameData {
   globalUi?: string[];
 }
 
-interface Script { start?: Function; update?: Function; block?: () => string }
+interface Script { start?: Function; update?: Function; command?: Function; block?: () => string }
 interface Instance extends Script { api?: object; id: string; name: string; obj: THREE.Mesh | null }
 export interface ErrorPlace { file: string; line?: number; block?: string }
 
@@ -154,6 +154,7 @@ async function run(data: GameData) {
   const instancing = createInstancingControl(instancingSettings(data.instancing));
   const quality = createQualityControl(qualitySettings(data.quality));
   const api = createGameApi(data.files, data.audioInfo, () => [...byId.values()], sounds);
+  const started = new Set<string>(); // 再生を始めたメッセージエリア
   const ui = createGameUi({ files: data.files, screen: data.screen, attached: [...(data.globalUi ?? []), ...data.ui] }, vars,
     {
       restart: () => send("restart"), error: (text) => send("error", text), key: (code, down) => input.virtual(code, down),
@@ -203,6 +204,8 @@ async function run(data: GameData) {
       return ray.intersectObject(obj, true).length > 0;
     },
     error: (text) => send("error", text),
+    scene,
+    image: (name) => data.files.find((f) => f.name === name && f.data?.startsWith("data:image/"))?.data,
   });
 
   // 再生中の生成と削除。増えすぎて固まらないように上限を付ける
@@ -324,7 +327,14 @@ async function run(data: GameData) {
     reset(name: unknown) { clocks.delete(String(name)); },
     time: clockTime,
   };
+  // 指令。送った分は、次の処理でまとめて届ける(受けた側がまた送っても止まらないように)
+  let mail: { name: string; target: unknown }[] = [];
+  const command = {
+    /** targetは、省略で全員。オブジェクトか、オブジェクト名を指定できる */
+    send(name: unknown, target?: unknown) { mail.push({ name: String(name), target }); },
+  };
   const game = {
+    command,
     /** ゲーム内の時間で待つ。0秒なら次のフレームまで */
     wait: (seconds: number) => new Promise<void>((resolve) => timers.push({ at: elapsed + Math.max(0, Number(seconds) || 0), resolve })),
     waitUntil: (check: () => unknown) => watch(check, true),
@@ -414,7 +424,7 @@ async function run(data: GameData) {
     rickroll: (url: unknown = RICKROLL_URL) => send("rickroll", String(url)),
     trial: () => send("trial"),
     abeHiroshi: () => send("abe"),
-    scenario: createScenarioPlayer(data.files, (): any => game),
+    scenario: createScenarioPlayer(data.files, data.screen, [...(data.globalUi ?? []), ...data.ui], vars, (): any => game),
     /** テンプレートの出来事と設定: on・get・set・open・close・damage */
     get template() { return templates.api; },
     /** 名前ごとのカウンター。レベルを移動しても残る */
@@ -468,7 +478,7 @@ async function run(data: GameData) {
         let factory = factories.get(id);
         if (!factory) {
           factory = new Function(`${file.code ?? ""}
-;return { start: typeof start === "function" ? start : undefined, update: typeof update === "function" ? update : undefined, block: () => typeof egmBlock === "string" ? egmBlock : "" };`) as () => unknown;
+;return { start: typeof start === "function" ? start : undefined, update: typeof update === "function" ? update : undefined, command: typeof command === "function" ? command : undefined, block: () => typeof egmBlock === "string" ? egmBlock : "" };`) as () => unknown;
           factories.set(id, factory);
         }
         instances.push({ ...(factory() as Script), id: file.id, name: file.name, obj });
@@ -501,7 +511,7 @@ async function run(data: GameData) {
   data.objects.forEach((o, i) => load(o.scripts ?? [], meshes[i]));
 
   // エラーが出たスクリプトは止める(毎フレーム同じエラーが出ないように)
-  const call = (s: Instance, fn: "start" | "update", dt?: number) => {
+  const call = (s: Instance, fn: "start" | "update" | "command", arg?: number | string) => {
     const fail = (e: unknown) => {
       if (fn === "update" && !s.update) return; // 止めた後に届いたエラー
       send("error", `${s.name} (${s.obj?.name ?? "全体/レベル"}) ${fn}: ${e}`,
@@ -510,7 +520,7 @@ async function run(data: GameData) {
     };
     try {
       const api = globals.has(s) ? game : (s.api ??= levelApi());
-      const result = s[fn]?.(s.obj, api, dt) as Promise<unknown> | undefined;
+      const result = s[fn]?.(s.obj, api, arg) as Promise<unknown> | undefined;
       result?.catch?.(fail); // asyncの関数
     } catch (e) {
       fail(e);
@@ -520,6 +530,7 @@ async function run(data: GameData) {
     generation++;
     spawned.clear();
     game.scenario.stop();
+    started.clear();
     levelId = level.id;
     game.local = initialValues(level.variables);
     [...sources.keys()].forEach((mesh) => destroy(mesh));
@@ -616,10 +627,24 @@ async function run(data: GameData) {
     due.forEach((t) => t.resolve());
     runWatches();
     runJobs();
+    for (const { name, target } of mail.splice(0)) {
+      for (const s of [...instances]) {
+        const to = target == null || target === "" || (typeof target === "string" ? s.obj?.name === target : s.obj === target);
+        if (s.command && to && instances.includes(s)) call(s, "command", name);
+      }
+    }
     if (next) {
       const level = next;
       next = undefined;
       changeLevel(level);
+    }
+    // メッセージエリアにアタッチしたシナリオは、そのUIが表示されたら再生する
+    const areas = ui.shownAreas();
+    for (const key of started) if (!areas.some((a) => a.area === key)) started.delete(key);
+    const waitingArea = areas.find((a) => !started.has(a.area));
+    if (waitingArea) {
+      areas.forEach((x) => started.add(x.area)); // 同時に再生できるのは1つ
+      game.scenario.playIn(waitingArea.sef, waitingArea.area).catch((e: unknown) => send("error", `シナリオ: ${e}`));
     }
     const fresh = born;
     born = [];
